@@ -501,6 +501,37 @@ window.__mergeSeoulExtra=function(){try{if(window.__seoulExtraMerged)return;if(!
 window.__mergeSeoulExtra();
 </script>
 <script async src="seoul_extra.js?v=20261004a"></script>
+<script>
+// 🆕 2026-11-30 전무님: 서울트레이딩이 메일로 보낸 신상품 소개서를 오더앱 "신제품"에 추가 — 전 지점이 오더할 때 참고.
+//   seoul_new.js 의 품목을 서울트레이딩 목록에 합친다. 이미 있는 품번은 지우지 않고 소개서 정보(바코드·EA가·SRP 등)만 덧붙인다.
+//   products.js / seoul_extra.js 보다 먼저 오든 나중에 오든 결과가 같다 (seoul_extra 는 이미 있는 품번을 건너뛴다).
+window.kmApplySeoulNew=function(list, extra){
+  var byId={}; for(var i=0;i<list.length;i++) byId[list[i].id]=list[i];
+  var KEEP=["barcode","eaPrice","srp","casePrice","caseQty","pallet","origin","storage","shelfLife","newDate","size"];
+  var added=0, updated=0;
+  for(var j=0;j<extra.length;j++){
+    var n=extra[j], o=byId[n.id];
+    if(!o){ list.push(n); byId[n.id]=n; added++; continue; }
+    for(var k=0;k<KEEP.length;k++) if(n[KEEP[k]]!==undefined && n[KEEP[k]]!=="") o[KEEP[k]]=n[KEEP[k]];
+    o.isNew=1; o.category="st-new";
+    if(!o.image) o.image=n.image;
+    if(!o.nameKr && n.nameKr) o.nameKr=n.nameKr;
+    updated++;
+  }
+  return {added:added, updated:updated};
+};
+// seoul_extra.js 가 먼저 합쳐진 뒤에 덧붙인다 — 거기 들어 있는 한글 이름을 살리려고. (seoul_extra 가 끝내 안 오면 8초 뒤 그냥 합친다)
+window.__mergeSeoulNew=function(force){try{if(window.__seoulNewMerged)return;if(!force&&!window.__seoulExtraMerged)return;if(!window.__SEOUL_NEW||typeof VENDORS==="undefined"||!VENDORS.seoul_trading)return;var r=window.kmApplySeoulNew(VENDORS.seoul_trading.products,window.__SEOUL_NEW);window.__seoulNewMerged=true;if((r.added||r.updated)&&window.KM&&typeof window.KM.render==="function"&&window.KM.state&&window.KM.state.page==="browse"&&window.KM.state.vendor==="seoul_trading")window.KM.render();}catch(e){console.warn("seoul new merge failed",e);}};
+// 신제품 칸: 소개 날짜가 최신인 것부터 (날짜 없는 예전 신제품은 그 뒤, 원래 순서 유지)
+(function(){var _m=window.__mergeSeoulExtra;window.__mergeSeoulExtra=function(){_m&&_m();window.__mergeSeoulNew();};setTimeout(function(){window.__mergeSeoulNew(true);},8000);})();
+window.kmSortNewestFirst=function(products){
+  return products.map(function(p,i){return [p,i];}).sort(function(a,b){
+    var da=a[0].newDate||"", db=b[0].newDate||"";
+    return da===db ? a[1]-b[1] : (da<db?1:-1);
+  }).map(function(x){return x[0];});
+};
+</script>
+<script async src="seoul_new.js?v=20261130a"></script>
 <script async src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script async src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script>
@@ -997,6 +1028,15 @@ function openPd(vendorId, productId){
   if (p.minOrder) rows.push('<tr><td class="label">' + pdLbl('최소 주문','Min Order','Pedido mín.') + '</td><td class="value">' + pdEsc(p.minOrder) + '</td></tr>');
   if (p.price)    rows.push('<tr><td class="label">' + pdLbl('가격','Price','Precio') + '</td><td class="value" style="color:var(--red);font-weight:700">$' + pdEsc(p.price) + '</td></tr>');
   if (p.barcode)  rows.push('<tr><td class="label">' + pdLbl('바코드','Barcode','Cód. barras') + '</td><td class="value barcode">' + pdEsc(p.barcode) + '</td></tr>');
+  // 🆕 신상품 소개서 정보 (seoul_new.js) — 오더 참고용
+  const _pdRow = (ko,en,es,val,style) => rows.push('<tr><td class="label">' + pdLbl(ko,en,es) + '</td><td class="value"' + (style?' style="'+style+'"':'') + '>' + pdEsc(val) + '</td></tr>');
+  if (p.eaPrice)   _pdRow('낱개 원가 (EA)','Unit cost (EA)','Costo unidad', '$' + Number(p.eaPrice).toFixed(2) + (p.casePrice ? '  ·  ' + pdLbl('1박스','case','caja') + ' $' + Number(p.casePrice).toFixed(2) + (p.caseQty ? ' (' + p.caseQty + ')' : '') : ''), 'color:var(--red);font-weight:700');
+  if (p.srp)       _pdRow('권장 판매가 (SRP)','Suggested retail','Precio sugerido', '$' + Number(p.srp).toFixed(2));
+  if (p.pallet)    _pdRow('팔레트 (CS)','CS / pallet','CS / paleta', p.pallet);
+  if (p.origin)    _pdRow('원산지','Origin','Origen', p.origin);
+  if (p.storage)   _pdRow('보관','Storage','Almacenaje', p.storage);
+  if (p.shelfLife) _pdRow('유통기한','Shelf life','Vida útil', p.shelfLife);
+  if (p.newDate)   _pdRow('신상품 소개일','Introduced','Presentado', p.newDate);
 
   const imgSrc = (window.kmImg ? window.kmImg.get(vendorId, p.id) : '') || p.image || '';
   const nameMain = pdEsc(p.name || p.nameKr || '');
@@ -1371,6 +1411,7 @@ function filterBrowseProducts(v){
     products = (state.category === 'wis-new' || state.category === 'new')
       ? products.filter(p => p.isNew)
       : products.filter(p => p.category === state.category);
+    if (state.category === 'st-new' && window.kmSortNewestFirst) products = window.kmSortNewestFirst(products);
   }
   if (state.search) {
     const q = hangulDecompose(state.search.toLowerCase());
@@ -1443,7 +1484,8 @@ function buildTilesHtml(v, products){
     const _effImg = _userImg || p.image;
     const imgHtml = _effImg ? `<img src="${_effImg}" loading="lazy" alt="${p.name}" onerror="this.parentElement.innerHTML='<div class=no-img>&#128230;</div>'">` : '<div class="no-img">&#128230;</div>';
     const _imgBtn = window.kmImg ? window.kmImg.btnHtml(state.vendor, p.id, !!_effImg) : '';
-    const priceHtml = p.price ? `<div class="price">$${p.price.toFixed(2)}</div>` : '';
+    const priceHtml = p.price ? `<div class="price">$${p.price.toFixed(2)}</div>`
+      : (p.eaPrice ? `<div class="price" style="font-size:11px">EA $${Number(p.eaPrice).toFixed(2)}${p.srp ? ' · SRP $' + Number(p.srp).toFixed(2) : ''}</div>` : '');
     const newBadge = p.isNew ? '<span class="new-badge">NEW</span>' : '';
     const brandHtml = p.brand ? `<div class="brand">${p.brand}</div>` : '';
     const riskCls = p.riskVerdict === 'SAFE' ? 'safe' : (p.riskVerdict === '수입불가' ? 'blocked' : (p.riskVerdict === '주의' ? 'caution' : ''));

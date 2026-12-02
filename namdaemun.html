@@ -737,7 +737,7 @@ const JY_TO_ETC = { "26741N":"t_banchan", "26745N":"t_banchan", "26747N":"t_banc
 const JAYONE_ALL = (typeof window !== 'undefined' && window.JAYONE_PRODUCTS) ? window.JAYONE_PRODUCTS : [];
 const JAYONE_ITEMS = JAYONE_ALL.filter(p => !JY_TO_ETC[p.plu]);
 const JY_MOVED = Object.keys(JY_TO_ETC).map(k => JAYONE_ALL.find(p => p.plu === k)).filter(Boolean)
-  .map(p => Object.assign({}, p, { cat: JY_TO_ETC[p.plu] }));
+  .map(p => Object.assign({}, p, { cat: JY_TO_ETC[p.plu], image: 'images/ndm/jy_' + p.plu + '.jpg' }));  // 🖼️ 2026-12-01 제품만 오려서 흰 배경
 
 const MEAT = [
   {code:"NDM-M-001", plu:"", en:"WHOLE DUCK", ko:"통오리", unit:"", price:3.59, cat:"고기"},
@@ -772,11 +772,11 @@ const MEAT = [
 
 const NDM_ETC = [
   // 🥬 2026-11-18 사장님: 김치 5갤런 오더 리스트 — 포기·총각·깍두기·석박지·파김치·백김치 순서로 맨 위 (⭐ 골드박스)
-  {code:"NDM-G-306", plu:"", en:"WHOLE CABBAGE KIMCHI 5GL", ko:"포기김치 (5갤런)", unit:"5GL", price: 0, cat:"t_kimchi"},
-  {code:"NDM-G-307", plu:"", en:"YOUNG RADISH KIMCHI 5GL", ko:"총각김치 (5갤런)", unit:"5GL", price: 0, cat:"t_kimchi"},
+  {code:"NDM-G-306", plu:"", en:"WHOLE CABBAGE KIMCHI 5GL", ko:"포기김치 (5갤런)", unit:"5GL", price: 0, cat:"t_kimchi", image:"images/ndm/ndm_g306_pogi.jpg"},
+  {code:"NDM-G-307", plu:"", en:"YOUNG RADISH KIMCHI 5GL", ko:"총각김치 (5갤런)", unit:"5GL", price: 0, cat:"t_kimchi", image:"images/ndm/ndm_g307_chonggak.jpg"},
   {code:"NDM-G-009", plu:"", en:"CUT RADISH KIMCHI 5GL", ko:"깍두기 (5갤런)", unit:"5GL", price: 110, cat:"t_kimchi"},
-  {code:"NDM-G-010", plu:"", en:"WHOLE RADISH KIMCHI 5GL", ko:"석박지 (5갤런)", unit:"5GL", price: 122, cat:"t_kimchi"},
-  {code:"NDM-G-308", plu:"", en:"GREEN ONION KIMCHI 5GL", ko:"파김치 (5갤런)", unit:"5GL", price: 0, cat:"t_kimchi"},
+  {code:"NDM-G-010", plu:"", en:"WHOLE RADISH KIMCHI 5GL", ko:"석박지 (5갤런)", unit:"5GL", price: 122, cat:"t_kimchi", image:"images/ndm/ndm_g010_seokbakji.jpg"},
+  {code:"NDM-G-308", plu:"", en:"GREEN ONION KIMCHI 5GL", ko:"파김치 (5갤런)", unit:"5GL", price: 0, cat:"t_kimchi", image:"images/ndm/ndm_g308_pakimchi.jpg"},
   {code:"NDM-G-011", plu:"", en:"WHITE NAPA KIMCHI 5GL", ko:"백김치 (5갤런)", unit:"5GL", price: 123, cat:"t_kimchi"},
   {code:"NDM-G-007", plu:"", en:"GREEN ONION KIMCHI", ko:"파김치", unit:"300G*10", price: 75, cat:"t_kimchi"},
   {code:"NDM-G-001", plu:"", en:"JONGGA AGED KIMCHI", ko:"종가 묵은지", unit:"5/1KG", price: 56, cat:"t_kimchi"},

@@ -1,27 +1,27 @@
-/* hub.js — 🏬 헐리우드 경유 품목 (2026-09-19)
+/* hub.js — 🏬 라스올라스 경유 품목 (2026-09-19)
 
-   전무님: "물품들을 선정해 벤더에게 직접 오더 못 하게 하고 헐리우드 지점으로 오더하게
-   해서 헐리우드에서 각 지점으로 보내는 방법 … 오더 앱에서 그 물품들을 클릭하면
-   헐리우드 공동 오더 앱에 들어오게." 배경: 지점마다 박스로 받아 20%만 팔고 버린다.
+   전무님: "물품들을 선정해 벤더에게 직접 오더 못 하게 하고 라스올라스 지점으로 오더하게
+   해서 라스올라스에서 각 지점으로 보내는 방법 … 오더 앱에서 그 물품들을 클릭하면
+   라스올라스 공동 오더 앱에 들어오게." 배경: 지점마다 박스로 받아 20%만 팔고 버린다.
 
    · 경유 지정/해제 — DJ · Sun Kim · B.H.K(김병호 전무)만 (2026-10-29, Sun Kim 10-30 추가). 다른 사람에겐 버튼이 안 보인다.
-   · 지정되면 헐리우드가 아닌 지점의 장바구니에 이미 담긴 것도 페이지가 자동으로 뺀다.
+   · 지정되면 라스올라스가 아닌 지점의 장바구니에 이미 담긴 것도 페이지가 자동으로 뺀다.
      상품 타일의 [🏬 경유 지정] 버튼. 박스 입수(1박스 몇 개)를 물어 함께 저장.
-   · 헐리우드가 아닌 지점 — 경유 품목은 +/− 대신 [🏬 헐리우드에 요청] 버튼.
-     누르면 kfood-guide Route to Hollywood(hollywood-route.html)가 그 품목을 연 채로 열린다 (2026-10-29, 전엔 공동 오더 앱).
+   · 라스올라스가 아닌 지점 — 경유 품목은 +/− 대신 [🏬 라스올라스에 요청] 버튼.
+     누르면 kfood-guide Route to Las Olas(hollywood-route.html)가 그 품목을 연 채로 열린다 (2026-10-29, 전엔 공동 오더 앱).
      setQty 로 들어오는 다른 길(숫자패드 등)도 guard() 가 막는다 — 단, 줄이는 건 허용
      (지정 전에 담아둔 것을 뺄 수 있게).
-   · 헐리우드 — 평소처럼 벤더 장바구니에 담는다 (박스로 사서 나눠 보내는 곳).
+   · 라스올라스 — 평소처럼 벤더 장바구니에 담는다 (박스로 사서 나눠 보내는 곳).
 
    저장: shareOrders/_items/{벤더}__{품번} — 공동 오더 앱과 같은 노드라 RTDB 규칙이
    이미 게시돼 있다(shareOrders, 승인 직원 read/write). 품번의 . # $ [ ] / 는 키로 못 쓰므로
    recommend.js 와 같은 방식으로 %XX 인코딩.
 */
 (function(){
-  // 🏬 2026-10-29: 요청은 Route to Hollywood 페이지로 — 지점별 요청 모음·진행 추적·✅ Received 가 한곳에
+  // 🏬 2026-10-29: 요청은 Route to Las Olas 페이지로 — 지점별 요청 모음·진행 추적·✅ Received 가 한곳에
   const HUB_APP = 'https://specialmasterdj-sketch.github.io/kfood-guide/hollywood-route.html';
   const ORDER_APP = 'https://specialmasterdj-sketch.github.io/kimchi-mart-order/';
-  const HUB_BRANCH = 'HOLLYWOOD';
+  const HUB_BRANCH = 'LASOLAS';
   const S = { items: {}, listeners: [], fb: null, lookup: null, vendorName: '', vendorNameKr: '' };
 
   function fbKey(id){
@@ -32,7 +32,7 @@
   function key(vendor, pid){ return String(vendor) + '__' + fbKey(baseId(pid)); }
   function branch(){ try { return (localStorage.getItem('km_branch') || '').toUpperCase(); } catch(e){ return ''; } }
   function me(){ try { return JSON.parse(localStorage.getItem('chat.me') || 'null') || {}; } catch(e){ return {}; } }
-  // 🔐 2026-10-29 사장님: "route via hollywood 버튼은 김병호 전무와 나에게만 — 다른 사람들에게는 보이면 안 돼."
+  // 🔐 2026-10-29 사장님: "route via Las Olas 버튼은 김병호 전무와 나에게만 — 다른 사람들에게는 보이면 안 돼."
   //   예전엔 추천(⭐)과 같은 권한(오너·임원 전원)이었다 → 이제 DJ · B.H.K(김병호) 두 사람만.
   //   이름은 auth-gate 가 지켜 준다(오너·임원 이름은 진짜 그 계정이 로그인했을 때만 붙는다) + 역할도 함께 본다.
   const ROUTERS = ['DJ', 'SUNKIM', '선킴', '썬킴', 'B.H.K', 'BHK', '비에이치케이', '김병호', 'BYUNGHOKIM'];   // 2026-10-30 Sun Kim(OWNER) 추가
@@ -40,7 +40,7 @@
   function role(){ return String(me().role || '').trim().toUpperCase(); }
   function canMark(){ return /^(OWNER|EXECUTIVE)$/.test(role()) && ROUTERS.includes(normName(me().name)); }
   // 🔐 2026-10-29: 지점은 '본인 지점' 으로 판단한다. 오더 앱 지점 선택(km_branch)이나 주소 ?branch=HOLLYWOOD 로
-  //   헐리우드인 척하면 막힘이 풀리던 구멍. 지점을 넘나드는 건 오너·임원만(auth-gate 와 같은 선) —
+  //   라스올라스인 척하면 막힘이 풀리던 구멍. 지점을 넘나드는 건 오너·임원만(auth-gate 와 같은 선) —
   //   그 밖의 직원은 서버가 정해 준 chat.me.branch 가 이긴다.
   function effBranch(){
     if (/^(OWNER|EXECUTIVE)$/.test(role())) return branch();
@@ -68,30 +68,30 @@
 
   function badgeHTML(vendor, pid){
     if (!isHub(vendor, pid)) return '';
-    return '<div class="km-hub-badge">🏬 ' + T('헐리우드 경유', 'Via Hollywood', 'Vía Hollywood') + '</div>';
+    return '<div class="km-hub-badge">🏬 ' + T('라스올라스 경유', 'Via Las Olas', 'Vía Las Olas') + '</div>';
   }
   function toggleHTML(vendor, pid){
     if (!canMark()) return '';
     const on = isHub(vendor, pid);
     return '<button type="button" class="km-hub-toggle' + (on ? ' on' : '') + '" ' +
       'onclick="event.stopPropagation();kmHub.toggle(\'' + esc(vendor) + '\',\'' + esc(String(pid).replace(/'/g, "\\'")) + '\')">' +
-      (on ? '🏬 ' + T('경유 해제', 'Remove hub', 'Quitar') : '🏬 ' + T('경유 지정', 'Route via Hollywood', 'Vía Hollywood')) + '</button>';
+      (on ? '🏬 ' + T('경유 해제', 'Remove hub', 'Quitar') : '🏬 ' + T('경유 지정', 'Route via Las Olas', 'Vía Las Olas')) + '</button>';
   }
-  // 헐리우드가 아닌 지점의 +/− 자리
+  // 라스올라스가 아닌 지점의 +/− 자리
   function requestHTML(vendor, pid){
     const it = item(vendor, pid);
     return '<a class="km-hub-req" href="' + esc(reqUrl(vendor, pid)) + '" onclick="event.stopPropagation()">' +
-      '🏬 ' + T('헐리우드에 요청', 'Request from Hollywood', 'Pedir a Hollywood') + ' →</a>' +
-      '<div class="km-hub-note">' + T('이 상품은 벤더에 직접 주문하지 않고 헐리우드에서 받습니다', 'Not ordered from the vendor — Hollywood sends it', 'No se pide al proveedor — lo envía Hollywood') +
+      '🏬 ' + T('라스올라스에 요청', 'Request from Las Olas', 'Pedir a Las Olas') + ' →</a>' +
+      '<div class="km-hub-note">' + T('이 상품은 벤더에 직접 주문하지 않고 라스올라스에서 받습니다', 'Not ordered from the vendor — Las Olas sends it', 'No se pide al proveedor — lo envía Las Olas') +
       (it && it.caseSize ? ' · ' + T('1박스 ', 'case ', 'caja ') + esc(it.caseSize) + T('개', '', '') : '') + '</div>';
   }
   // setQty 앞에서 부른다. true 면 막은 것.
   function guard(vendor, pid, nextQty, curQty){
     if (!blocked(vendor, pid)) return false;
     if (!(nextQty > (curQty || 0))) return false;           // 줄이기·지우기는 허용
-    if (confirm(T('🏬 헐리우드 경유 품목입니다.\n벤더에 직접 주문할 수 없고 헐리우드에서 받습니다.\n\nRoute to Hollywood 에서 요청할까요?',
-                  '🏬 This item is routed via Hollywood.\nIt cannot be ordered from the vendor directly.\n\nOpen Route to Hollywood to request it?',
-                  '🏬 Este producto va vía Hollywood.\nNo se puede pedir al proveedor.\n\n¿Abrir Route to Hollywood para pedirlo?'))){
+    if (confirm(T('🏬 라스올라스 경유 품목입니다.\n벤더에 직접 주문할 수 없고 라스올라스에서 받습니다.\n\nRoute to Las Olas 에서 요청할까요?',
+                  '🏬 This item is routed via Las Olas.\nIt cannot be ordered from the vendor directly.\n\nOpen Route to Las Olas to request it?',
+                  '🏬 Este producto va vía Las Olas.\nNo se puede pedir al proveedor.\n\n¿Abrir Route to Las Olas para pedirlo?'))){
       location.href = reqUrl(vendor, pid);
     }
     return true;
@@ -103,7 +103,7 @@
     const ref = S.fb.ref(S.fb.db, 'shareOrders/_items/' + k);
     try {
       if (isHub(vendor, id)){
-        if (!confirm(T('헐리우드 경유를 해제할까요?\n(지점들이 다시 벤더에 직접 주문하게 됩니다)', 'Remove Hollywood routing?', '¿Quitar vía Hollywood?'))) return;
+        if (!confirm(T('라스올라스 경유를 해제할까요?\n(지점들이 다시 벤더에 직접 주문하게 됩니다)', 'Remove Las Olas routing?', '¿Quitar vía Las Olas?'))) return;
         await S.fb.set(ref, null);
         return;
       }
@@ -115,9 +115,9 @@
       const size = p.size || p.packSize || p.unit || '';
       let guess = '';
       try { const m = String(size).match(/^\s*(\d+)\s*\//) || String(size).match(/(\d+)\s*[xX×]/); if (m) guess = m[1]; } catch(e){}
-      const ans = prompt(T('🏬 헐리우드 경유로 지정합니다.\n' + (p.name || p.nameKr || id) + '\n\n1박스에 몇 개 들어있나요? (지점들이 개수로 요청합니다)',
-                          'Route via Hollywood:\n' + (p.name || id) + '\n\nUnits per case?',
-                          'Vía Hollywood:\n' + (p.name || id) + '\n\n¿Unidades por caja?'), guess);
+      const ans = prompt(T('🏬 라스올라스 경유로 지정합니다.\n' + (p.name || p.nameKr || id) + '\n\n1박스에 몇 개 들어있나요? (지점들이 개수로 요청합니다)',
+                          'Route via Las Olas:\n' + (p.name || id) + '\n\nUnits per case?',
+                          'Vía Las Olas:\n' + (p.name || id) + '\n\n¿Unidades por caja?'), guess);
       if (ans === null) return;
       const cs = parseInt(ans, 10) || 0;
       let img = p.image || '';

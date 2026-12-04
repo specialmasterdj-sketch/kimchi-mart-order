@@ -163,9 +163,36 @@
     return mine !== cart;
   }
   window.kmClearDenied = clearDenied;
+  // 🛡️ 2026-12-04 전무님 "그렇게 해줘" — ① 비우기는 매니저급 이상만 ② '비우기' 를 직접 쳐야 지워진다.
+  //   마이애미 매니저가 보내지도 않은 80종을 실수로 비운 사고. 확인창 [확인] 한 번은 습관처럼 눌린다.
+  //   코럴은 수퍼바이저가 발주·비우기를 하므로(기록 확인) 수퍼바이저까지 허용한다.
+  function clearRoleOk(meObj){
+    const r = String((meObj && meObj.role) || '').toUpperCase();
+    return /OWNER|EXECUTIVE|MANAGER|SUPERVISOR/.test(r);
+  }
+  function clearWordOk(typed){
+    const w = String(typed == null ? '' : typed).trim().toUpperCase();
+    return w === '비우기' || w === 'CLEAR' || w === 'VACIAR';
+  }
+  window.kmClearRoleOk = clearRoleOk; window.kmClearWordOk = clearWordOk;
+  /** confirm(warn) 대신 쓴다 — 단어를 맞게 쳐야 true */
+  window.kmClearConfirm = function(warn){
+    const word = T('비우기', 'CLEAR', 'VACIAR');
+    const typed = prompt(String(warn || '') + '\n\n' + T('정말 비우려면 아래에 "비우기" 라고 입력하세요.', 'To really clear it, type CLEAR below.', 'Para vaciarlo de verdad, escribe VACIAR abajo.'), '');
+    if (typed == null) return false;
+    if (clearWordOk(typed)) return true;
+    alert(T('"' + word + '" 라고 입력하지 않아 비우지 않았습니다.', 'Not cleared — you did not type ' + word + '.', 'No se vació — no escribiste ' + word + '.'));
+    return false;
+  };
   /** 비우기 직전에 부른다 — 막아야 하면 알림을 띄우고 true */
   window.kmClearBlocked = function(cartBranch){
     try {
+      if (!clearRoleOk(me())){
+        alert(T('🚫 장바구니 비우기는 매니저·수퍼바이저 이상만 할 수 있습니다.\n매니저에게 요청하세요.',
+                '🚫 Only managers and supervisors can clear the cart.\nAsk your manager.',
+                '🚫 Solo gerentes y supervisores pueden vaciar el carrito.\nPídelo a tu gerente.'));
+        return true;
+      }
       if (!clearDenied(me(), cartBranch)) return false;
       alert(T('🚫 다른 지점의 장바구니는 비울 수 없습니다.\n\n이 장바구니: ' + cartBranch + '\n내 지점: ' + (me().branch || '?') + '\n\n그 지점 매니저에게 요청하세요.',
               '🚫 You cannot clear another store\'s cart.\n\nThis cart: ' + cartBranch + '\nYour store: ' + (me().branch || '?') + '\n\nAsk that store\'s manager.',

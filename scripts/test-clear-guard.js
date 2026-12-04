@@ -18,5 +18,12 @@ let r=pick(hist,{'12':4});
 assert.equal(r.entry.by,'HAN'); assert.deepEqual(r.add,{'10':2,'11__EA':3}); assert.equal(r.units,5);
 assert.equal(pick(hist,{'10':1,'11__EA':1,'12':1}).types,0,'두 번 눌러도 안 불어난다');
 assert.equal(pick(null,{}),null);
-for(const f of ['index.html','hanmi.html','rheebros.html','namdaemun.html','wismettac.html']){const s=fs.readFileSync(path.join(root,f),'utf8');assert(s.includes('kmClearBlocked('),f);assert(s.includes('hub.js?v=20261204c'),f);}
+for(const f of ['index.html','hanmi.html','rheebros.html','namdaemun.html','wismettac.html']){const s=fs.readFileSync(path.join(root,f),'utf8');assert(s.includes('kmClearBlocked('),f);assert(s.includes('hub.js?v=20261204d'),f);}
+const roleOk=new Function(grab(hub,'clearRoleOk')+'return clearRoleOk;')(), wordOk=new Function(grab(hub,'clearWordOk')+'return clearWordOk;')();
+for(const r of ['MANAGER','ASSISTANT_MANAGER','ASSISTANT MANAGER','SUPERVISOR','OWNER','EXECUTIVE','manager']) assert.equal(roleOk({role:r}),true,r);
+for(const r of ['CASHIER','STAFF','DELI','PRODUCE','CASHIER/STOCKER','',undefined]) assert.equal(roleOk({role:r}),false,String(r));
+assert.equal(roleOk(null),false);
+for(const w of ['비우기',' clear ','Vaciar']) assert.equal(wordOk(w),true,w);
+for(const w of ['','y','ok','비우',null]) assert.equal(wordOk(w),false,String(w));
+for(const f of ['index.html','hanmi.html','rheebros.html','namdaemun.html','wismettac.html']) assert(fs.readFileSync(path.join(root,f),'utf8').includes('kmClearConfirm(warn)'),f);
 console.log('ok clear-guard');

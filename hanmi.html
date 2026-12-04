@@ -253,7 +253,7 @@
 <script src="cj_products.js"></script>
 <script>window.KM_PC_ONLY = 1;</script><script src="recommend.js?v=20261102q"></script>
 <!-- 🏬 헐리우드 경유 품목 (2026-09-19) -->
-<script src="hub.js?v=20261202h"></script>
+<script src="hub.js?v=20261204c"></script>
 <!-- 🔁 입고·매입가·주문·판매 띠 + 주문 기록 (2026-10-08) — 리브·오더센터와 같은 모듈 -->
 <script src="recv.js?v=7"></script>
 <script src="order-log.js?v=1"></script>
@@ -904,6 +904,7 @@ function clearCart(){
   const units = Object.values(CART).reduce((s,n)=>s+(+n||0),0);
   const b = (function(){ try { return localStorage.getItem('km_branch')||''; } catch(_){ return ''; } })();
   const u = (function(){ try { return JSON.parse(localStorage.getItem('chat.me')||'null')?.name || ''; } catch(_){ return ''; } })();
+  if (window.kmClearBlocked && window.kmClearBlocked(b)) return;   // 🛡️ 2026-12-04
   const warn = `⚠️ 공유 주문 카트입니다.\n\n[${b||'?'}] 지점의 다른 매니저·직원이 추가한 모든 주문이 사라집니다:\n  · ${types}종 / ${units}개 품목\n\n정말 전체를 비우시겠어요?\n(비우기 전 자동 백업되어 복구 가능)`;
   if (!confirm(warn)) return;
   // 🗂 자동 백업 — order-log.js 가 orders/{지점}/_shared_history/wang/{시각} 에 통째로 남긴다.

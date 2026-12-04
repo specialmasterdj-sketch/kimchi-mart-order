@@ -150,5 +150,29 @@
     (document.head || document.documentElement).appendChild(css);
   } catch(e){}
 
+  // 🛡️ 2026-12-04 전무님: "다른 지점에서 들어와 지우는 것도 막아줘."
+  //   마이애미 위스메텍 카트(80종)가 통째로 비워진 사고 뒤. 장바구니 [비우기]는 그 지점 사람만 —
+  //   지점을 넘나들 수 있는 오너·임원은 예외. 본인 지점은 서버가 정해 준 chat.me.branch 로 본다
+  //   (오더 앱 지점 선택 km_branch 는 누구나 바꿀 수 있어서 믿지 않는다).
+  function normBranch(x){ return String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+  function clearDenied(meObj, cartBranch){
+    const r = String((meObj && meObj.role) || '').trim().toUpperCase();
+    if (/^(OWNER|EXECUTIVE)$/.test(r)) return false;
+    const mine = normBranch(meObj && meObj.branch), cart = normBranch(cartBranch);
+    if (!mine || !cart || cart === 'ALL') return false;      // 지점을 모르면 막지 않는다 (예전과 같게)
+    return mine !== cart;
+  }
+  window.kmClearDenied = clearDenied;
+  /** 비우기 직전에 부른다 — 막아야 하면 알림을 띄우고 true */
+  window.kmClearBlocked = function(cartBranch){
+    try {
+      if (!clearDenied(me(), cartBranch)) return false;
+      alert(T('🚫 다른 지점의 장바구니는 비울 수 없습니다.\n\n이 장바구니: ' + cartBranch + '\n내 지점: ' + (me().branch || '?') + '\n\n그 지점 매니저에게 요청하세요.',
+              '🚫 You cannot clear another store\'s cart.\n\nThis cart: ' + cartBranch + '\nYour store: ' + (me().branch || '?') + '\n\nAsk that store\'s manager.',
+              '🚫 No puedes vaciar el carrito de otra tienda.\n\nEste carrito: ' + cartBranch + '\nTu tienda: ' + (me().branch || '?') + '\n\nPídelo al gerente de esa tienda.'));
+      return true;
+    } catch(e){ return false; }
+  };
+
   window.kmHub = { init, isHub, blocked, canMark, badgeHTML, toggleHTML, requestHTML, guard, toggle, subscribe, config, count, key };
 })();

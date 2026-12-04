@@ -207,6 +207,7 @@
       <div class="summary"><span id="cart-counts-text">-</span></div>
       <div class="btns">
         <button class="gray" id="btn-clear" onclick="clearCart()">🗑 비우기</button>
+        <button class="outline" id="btn-restore" onclick="restoreCart()" style="border-color:#16a34a;color:#166534">↩️ 되살리기</button>
         <button class="outline" id="btn-excel" onclick="exportOrder()">📥 엑셀</button>
         <button class="primary" id="btn-copy" onclick="copyOrderText()">📋 복사</button>
         <button class="primary" id="btn-email" style="background:#1a73e8" onclick="emailOrder()">📧 이메일</button>
@@ -219,7 +220,7 @@
 
 <script>window.KM_PC_ONLY = 1;</script><script src="recommend.js?v=20261102q"></script>
 <!-- 🏬 헐리우드 경유 품목 (2026-09-19) -->
-<script src="hub.js?v=20261202h"></script>
+<script src="hub.js?v=20261204c"></script>
 <script src="product-images.js?v=20260726a"></script>
 <script>
 // Recommended-products filter state — toggled from a chip above the grid.
@@ -830,6 +831,36 @@ function logWisOrdered(){
   } catch(e){ console.warn('[wismettac] order log', e); }
 }
 
+// ↩️ 2026-12-04 전무님: 마이애미 카트가 [비우기]로 통째 사라진 뒤 — "살려주고 재발방지".
+//   비울 때마다 carts/wismettac/{지점}/_shared_history 에 통째로 남는다. 가장 최근 것을 골라
+//   **지금 카트에 없는 품목만** 다시 담는다(이미 담긴 수량은 안 건드림 → 두 번 눌러도 안 불어난다).
+function kmPickRestore(history, cart){
+  const es = Object.values(history || {}).filter(e => e && e.ts && e.cart).sort((a, b) => b.ts - a.ts);
+  if (!es.length) return null;
+  const e = es[0], add = {};
+  for (const k of Object.keys(e.cart)) { const q = +e.cart[k]; if (q > 0 && !(+((cart || {})[k]) > 0)) add[k] = q; }
+  return { entry: e, add, types: Object.keys(add).length, units: Object.values(add).reduce((s, n) => s + n, 0) };
+}
+async function restoreCart(){
+  const L = (ko, en, es) => LANG === 'en' ? en : LANG === 'es' ? es : ko;
+  try {
+    const b = localStorage.getItem('km_branch') || '';
+    const fb = window.__kmFb;
+    if (!b || !fb || !fb.get) { toast(L('지점을 먼저 고르세요', 'Pick a store first', 'Elige una tienda')); return; }
+    const snap = await fb.get(fb.ref(fb.db, 'carts/wismettac/' + b + '/_shared_history'));
+    const pick = kmPickRestore(snap.val(), CART);
+    if (!pick) { alert(L('되살릴 기록이 없습니다.', 'Nothing to restore.', 'No hay nada que restaurar.')); return; }
+    const when = new Date(pick.entry.ts).toLocaleString();
+    if (!pick.types) { alert(L('마지막으로 비운 주문(' + when + ', ' + pick.entry.by + ')은 이미 모두 담겨 있습니다.', 'The last cleared order (' + when + ', ' + pick.entry.by + ') is already in the cart.', 'El último pedido vaciado (' + when + ', ' + pick.entry.by + ') ya está en el carrito.')); return; }
+    if (!confirm(L('↩️ 마지막으로 비운 주문을 되살립니다.\n\n  · 비운 사람: ' + pick.entry.by + '\n  · 비운 때: ' + when + '\n  · 다시 담을 품목: ' + pick.types + '종 / ' + pick.units + '개\n\n⚠️ 이미 벤더에 보낸 주문이면 중복 주문이 됩니다. 되살릴까요?',
+                   '↩️ Restore the last cleared order.\n\n  · Cleared by: ' + pick.entry.by + '\n  · When: ' + when + '\n  · Items to put back: ' + pick.types + ' / ' + pick.units + ' units\n\n⚠️ If it was already sent to the vendor this will duplicate it. Restore?',
+                   '↩️ Restaurar el último pedido vaciado.\n\n  · Vaciado por: ' + pick.entry.by + '\n  · Cuándo: ' + when + '\n  · Artículos: ' + pick.types + ' / ' + pick.units + ' unidades\n\n⚠️ Si ya se envió al proveedor, se duplicará. ¿Restaurar?'))) return;
+    Object.assign(CART, pick.add);
+    saveCart(); render(); renderCart(); updateCartBar();
+    toast(L('✓ ' + pick.types + '종 되살림', '✓ Restored ' + pick.types + ' items', '✓ ' + pick.types + ' restaurados'), 2600);
+  } catch(e){ console.warn('restore failed', e); alert(L('되살리기 실패 — 인터넷/로그인을 확인하세요.', 'Restore failed — check connection/login.', 'Error al restaurar — revisa conexión/sesión.')); }
+}
+
 function clearCart(){
   const types = Object.keys(CART).length;
   if (!types) return;
@@ -837,6 +868,7 @@ function clearCart(){
   const units = Object.values(CART).reduce((s,n)=>s+(+n||0),0);
   const b = (function(){ try { return localStorage.getItem('km_branch')||''; } catch(_){ return ''; } })();
   const u = (function(){ try { return JSON.parse(localStorage.getItem('chat.me')||'null')?.name || ''; } catch(_){ return ''; } })();
+  if (window.kmClearBlocked && window.kmClearBlocked(b)) return;   // 🛡️ 2026-12-04 다른 지점 사람은 못 비운다
   const warn = t('clearWarn', { b: b || '?', types, units });
   if (!confirm(warn)) return;
   logWisOrdered();
@@ -972,7 +1004,7 @@ $('pd-modal').addEventListener('click', (e) => { if (e.target.id === 'pd-modal')
 <!-- Real-time cart sync per branch (mirrors the main order app) -->
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
-import { getDatabase, ref, set, onValue, remove } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js';
+import { getDatabase, ref, set, update, get, onValue, remove } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js';
 import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-storage.js';
 
@@ -988,7 +1020,7 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
 // 바깥(일반) script 에서 쓰게 내놓는다 — 모듈 안 db/ref/set 은 밖에서 안 보여 비우기 백업·주문 기록이 한 번도 안 돌았다 (2026-10-25)
-window.__kmFb = { db, ref, set };
+window.__kmFb = { db, ref, set, update, get };
 const auth = getAuth(app);
 // If Firebase auth is restored from shared IndexedDB, unlock. Otherwise
 // bounce to the Manager Apps login (single shared password for the whole

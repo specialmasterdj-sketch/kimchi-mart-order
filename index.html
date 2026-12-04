@@ -16,7 +16,7 @@
 <script src="vela_stock.js"></script>
 <script>window.KM_PC_ONLY = 1;</script><script src="recommend.js?v=20261102q"></script>
 <!-- 🏬 헐리우드 경유 품목 (2026-09-19) — 지정된 품목은 지점이 벤더에 직접 못 담고 헐리우드에 요청 -->
-<script src="hub.js?v=20261202h"></script>
+<script src="hub.js?v=20261204c"></script>
 <script src="recv.js?v=8"></script>
 <script src="order-log.js?v=1"></script>
 <script src="product-images.js?v=20260726a"></script>
@@ -2643,6 +2643,7 @@ window.clearVendorCartSafely = function(){
   if (!types){ try { window.KM?.toast?.('이미 비어있음'); } catch(_){} return; }
   const units = Object.values(items).reduce((s,n)=>s+(+n||0),0);
   const b = window.KM?.state?.currentBranch || '';
+  if (window.kmClearBlocked && window.kmClearBlocked(b)) return;   // 🛡️ 2026-12-04 다른 지점 사람은 못 비운다
   const u = (function(){ try { return JSON.parse(localStorage.getItem('chat.me')||'null')?.name || ''; } catch(_){ return ''; } })();
   const warn = `⚠️ 공유 주문 카트입니다.\n\n[${b||'?'}] 지점 [${vendor}] 의 다른 매니저·직원이 추가한 모든 주문이 사라집니다:\n  · ${types}종 / ${units}개 품목\n\n정말 전체를 비우시겠어요?\n(비우기 전 자동 백업되어 복구 가능)`;
   if (!confirm(warn)) return;

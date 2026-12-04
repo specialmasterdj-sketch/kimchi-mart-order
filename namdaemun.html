@@ -459,7 +459,7 @@
 <!-- 📷 상품 사진 — 촬영·파일·URL·붙여넣기 (2026-09-20 전무님: 모든 품목에 사진) -->
 <script src="product-images.js?v=20260726a"></script>
 <!-- 🏬 헐리우드 경유 품목 (2026-09-19) -->
-<script src="hub.js?v=20261202h"></script>
+<script src="hub.js?v=20261204c"></script>
 <script>
 /* URL ?branch=<ID> override — set by vendor-order-center.html so this app
    loads the right per-branch cart regardless of whatever km_branch the device
@@ -1850,6 +1850,7 @@ document.getElementById("clearBtn").addEventListener("click", () => {
   const types = Object.keys(state.qty || {}).length;
   const units = Object.values(state.qty || {}).reduce((s,n)=>s+(+n||0),0);
   if (!types){ showToast("이미 비어있음"); return; }
+  if (window.kmClearBlocked && window.kmClearBlocked(state.branchId || '')) return;   // 🛡️ 2026-12-04
   const warn = `⚠️ 공유 주문 카트입니다.\n\n[${label}] 의 다른 매니저·직원이 추가한 모든 주문이 사라집니다:\n  · ${types}종 / ${units}개 품목\n\n정말 전체를 비우시겠어요?\n(비우기 전 자동 백업)`;
   if (!confirm(warn)) return;
   try {

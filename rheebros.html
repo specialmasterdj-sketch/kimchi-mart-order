@@ -228,7 +228,7 @@
 <script src="rheebros_products.js?v=20261008c"></script>
 <script>window.KM_PC_ONLY = 1;</script><script src="recommend.js?v=20261102q"></script>
 <!-- 🏬 헐리우드 경유 품목 (2026-09-19) -->
-<script src="hub.js?v=20261202h"></script>
+<script src="hub.js?v=20261204c"></script>
 <!-- 🔁 입고·주문·판매·매입가 띠 (2026-10-08) — index.html 과 같은 모듈 -->
 <script src="recv.js?v=7"></script>
 <script src="order-log.js?v=1"></script>
@@ -933,6 +933,7 @@ function clearCart(){
   const b = getBranchId();
   const u = (function(){ try { return JSON.parse(localStorage.getItem('chat.me')||'null')?.name || ''; } catch(_){ return ''; } })();
   const branchLbl = b || '?';
+  if (window.kmClearBlocked && window.kmClearBlocked(b)) return;   // 🛡️ 2026-12-04
   const warn = `⚠️ 공유 주문 카트입니다.\n\n[${branchLbl}] 지점의 다른 매니저·직원이 추가한 모든 주문이 사라집니다:\n  · ${types}종 / ${units}개 품목\n\n정말 전체를 비우시겠어요?\n(비우기 전 자동 백업되어 24시간 내 복구 가능)`;
   if (!confirm(warn)) return;
   // 🗂 자동 백업 — order-log.js 가 orders/{지점}/_shared_history/rhee_full/{시각} 에 통째로 남긴다.

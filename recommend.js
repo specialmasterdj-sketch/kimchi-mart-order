@@ -104,7 +104,7 @@
   // 🌐 2026-10-25 사장님: "한국말만 나와, 영어·스패니쉬 버전이 안돼" — 페이지 언어(currentLang/LANG/kimchi_lang)를 따른다
   const T5T = {
     outB:    { ko:'🔴 Top 1000 없음 · 오더!', en:'🔴 Top 1000 out · Order!', es:'🔴 Top 1000 agotado · ¡Pedir!' },
-    outTip:  { ko:'Top 1000 재고 점검에서 긴급(🔴) 부족 — 오더하세요', en:'Critical (🔴) in the Top 1000 stock count — please order', es:'Crítico (🔴) en el conteo Top 1000 — hagan el pedido' },
+    outTip:  { ko:'Top 1000 — 매일 점검 ✗ 또는 재고 🔴 긴급 — 오더하세요', en:'Top 1000 — ✗ in the daily check or 🔴 critical count — please order', es:'Top 1000 — ✗ en la revisión diaria o 🔴 crítico — hagan el pedido' },
     lateB:   { ko:'🟠 입고 지연 · {d} 주문', en:'🟠 Late · ordered {d}', es:'🟠 Atrasado · pedido {d}' },
     lateTip: { ko:'{d} 주문했는데 1주일이 지나도 매장에 없음 — 다시 시키기 전에 벤더에 확인', en:'Ordered {d}, still not on the shelf after a week — call the vendor before reordering', es:'Pedido {d}, sigue sin estar en tienda tras una semana — llamen al proveedor antes de volver a pedir' },
     waitB:   { ko:'🟡 주문함 {d} · 입고 대기', en:'🟡 Ordered {d} · waiting', es:'🟡 Pedido {d} · en espera' },
@@ -113,7 +113,7 @@
     more:    { ko:'그래도 더 담을까요?', en:'Add more anyway?', es:'¿Agregar más de todos modos?' },
     head:    { ko:'🔴 Top 1000 매장에 없음 · {n}개 품목', en:'🔴 Top 1000 out on shelf · {n} items', es:'🔴 Top 1000 sin producto · {n} artículos' },
     close:   { ko:'닫기', en:'Close', es:'Cerrar' },
-    sub:     { ko:'그로서리 Top 1000 재고 점검에서 🔴 긴급 부족인 품목 — 누르면 그 상품으로 바로 갑니다. 오더하면 🟡 입고 대기(1주일)로 바뀝니다.', en:'Items critical (🔴) in the Top 1000 stock count — tap to jump to the product. Once ordered they move to 🟡 waiting (1 week).', es:'Artículos críticos (🔴) en el conteo Top 1000 — toquen para ir al producto. Al pedir pasan a 🟡 en espera (1 semana).' },
+    sub:     { ko:'Top 1000 — 매일 점검 ✗ 또는 재고 🔴 긴급 품목 — 누르면 그 상품으로 바로 갑니다. 오더하면 🟡 입고 대기(1주일)로 바뀝니다.', en:'Top 1000 items — ✗ in the daily check or 🔴 critical count — tap to jump to the product. Once ordered they move to 🟡 waiting (1 week).', es:'Artículos Top 1000 — ✗ en la revisión diaria o 🔴 crítico — toquen para ir al producto. Al pedir pasan a 🟡 en espera (1 semana).' },
     out:     { ko:'🔴 없음 · 오더하세요', en:'🔴 Out · please order', es:'🔴 Sin producto · hagan el pedido' },
     late:    { ko:'🟠 입고 지연 — 주문 1주일이 지나도 없음 · 벤더 확인', en:'🟠 Late delivery — still out a week after ordering · call the vendor', es:'🟠 Entrega atrasada — sigue sin llegar una semana después · llamen al proveedor' },
     wait:    { ko:'🟡 주문함 · 입고 대기 (1주일) — 다시 시키지 마세요', en:'🟡 Ordered · waiting for delivery (1 week) — do not reorder', es:'🟡 Pedido · en espera de entrega (1 semana) — no vuelvan a pedir' },
@@ -121,7 +121,7 @@
     done:    { ko:'✓ 오더 완료', en:'✓ Order done', es:'✓ Pedido hecho' },
     none:    { ko:'지금은 없습니다', en:'Nothing missing right now', es:'No falta nada por ahora' },
     fab:     { ko:'🔴 Top 1000 없음 {n}', en:'🔴 Top 1000 out {n}', es:'🔴 Top 1000 agotado {n}' },
-    fabTip:  { ko:'Top 1000 재고 점검에서 긴급(🔴) 부족 — 눌러서 보기', en:'Critical (🔴) in the Top 1000 stock count — tap to see', es:'Crítico (🔴) en el conteo Top 1000 — toquen para ver' },
+    fabTip:  { ko:'Top 1000 — 매일 점검 ✗ 또는 재고 🔴 긴급 — 눌러서 보기', en:'Top 1000 — ✗ in the daily check or 🔴 critical count — tap to see', es:'Top 1000 — ✗ en la revisión diaria o 🔴 crítico — toquen para ver' },
     ask:     { ko:'「{n}」\n오더 완료로 표시할까요?\n\n→ 🟡 입고 대기(1주일)로 바뀌고 빨간 목록에서 빠집니다.\n   1주일이 지나도 매장에 없으면 🟠 입고 지연으로 다시 뜹니다.',
                en:'"{n}"\nMark this as ordered?\n\n→ It moves to 🟡 waiting for delivery (1 week) and leaves the red list.\n   If it is still not on the shelf after a week, it comes back as 🟠 late delivery.',
                es:'"{n}"\n¿Marcar como pedido?\n\n→ Pasa a 🟡 en espera de entrega (1 semana) y sale de la lista roja.\n   Si después de una semana sigue sin estar en tienda, vuelve como 🟠 entrega atrasada.' },
@@ -144,12 +144,13 @@
   function t5Start(){
     if (!T5.map) {
       T5.map = {};
-      fetch('top1000-map.json?v=20261206a').then(r => r.ok ? r.json() : null)
+      fetch('top1000-map.json?v=20261206b').then(r => r.ok ? r.json() : null)
         .then(j => {
           if (!j || !j.vendors) return;
           T5.map = j.vendors;
           T5.names = j.names || {};
           T5.codes = j.codes || {};
+          T5.alias = j.alias || {};
           // 거꾸로: Top 500 itemId → ordRecent 열쇠들 (order-log.js 의 itemKey 와 글자까지 같게)
           T5.rev = {};
           for (const [v, m] of Object.entries(j.vendors)) for (const [pid, item] of Object.entries(m))
@@ -170,19 +171,28 @@
     if (!store) { notify(); return; }
     const { ref, onValue } = state.fbOps;
     let ordered = {}, counts = {}, sales = null;
+    // 매일 하는 그로서리 점검 ✗ (지점들이 실제로 매일 하는 점검) — 오늘 결과, 오늘 아직 안 본 품목은 어제 ✗ 를 잇는다
+    const ckStore = T5_STORE[state.branch] || '', today = t5Day(0), yday = t5Day(1), snaps = {};
+    const dayStart = d => Date.parse(d + 'T00:00:00-05:00');
     const FRESH = 14 * 86400000;
     fetch('https://specialmasterdj-sketch.github.io/kfood-guide/top1000/' + store + '.json?d=' + t5Day(0))
       .then(r => r.ok ? r.json() : null).then(j => { if (j && j.items) { sales = { days: +j.days || 90, q: {} }; j.items.forEach(it => { sales.q[it.code] = +it.qty || 0; }); recompute(); } })
       .catch(() => {});
     const recompute = () => {
-      const marks = new Map();   // itemId → 센 시각
+      const marks = new Map();   // itemId → 표시 시각
+      const al = id => (T5.alias && T5.alias[id]) || id;
+      const seenToday = new Set();
+      for (const z of T5_ZONES) { const d = snaps[today + '|' + z] || {};
+        for (const [id, v] of Object.entries(d.s || {})) { seenToday.add(id); if (v === 'x') marks.set(al(id), +((d.t || {})[id]) || dayStart(today)); } }
+      for (const z of T5_ZONES) { const d = snaps[yday + '|' + z] || {};
+        for (const [id, v] of Object.entries(d.s || {})) if (v === 'x' && !seenToday.has(id) && !marks.has(al(id))) marks.set(al(id), +((d.t || {})[id]) || dayStart(yday)); }
       if (sales && T5.codes) {
         const now0 = Date.now();
         for (const [iid, byBr] of Object.entries(T5.codes)) {
           const code = byBr[store]; if (!code) continue;
           const c = counts[code]; if (!c || typeof c.qty !== 'number' || now0 - (+c.ts || 0) > FRESH) continue;
           const min = Math.max(Math.round((sales.q[code] || 0) / sales.days * 3), 2);
-          if (c.qty < min / 2) marks.set(iid, +c.ts || now0);
+          if (c.qty < min / 2 && !marks.has(iid)) marks.set(iid, +c.ts || now0);
         }
       }
       // ⏳ 2026-10-25 사장님: "오더했다면 며칠간 기다림의 시간이 필요" → 기본 1주일.
@@ -202,6 +212,13 @@
       T5.out = out; T5.st = st; notify(); t5Panel();
     };
     T5.recompute = recompute;
+    if (ckStore) for (const day of [today, yday]) for (const z of T5_ZONES) {
+      try {
+        const u = onValue(ref(state.db, 'inventory/keyItems/grocery/checks/' + day + '/' + day + '_' + ckStore + '_' + z),
+          snap => { snaps[day + '|' + z] = (snap && snap.val && snap.val()) || {}; recompute(); }, () => {});
+        if (typeof u === 'function') T5.unsubs.push(u);
+      } catch(e){}
+    }
     try {
       const u = onValue(ref(state.db, 'inventory/top500/' + store),
         snap => { counts = (snap && snap.val && snap.val()) || {}; recompute(); }, () => {});

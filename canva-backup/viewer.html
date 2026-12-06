@@ -2,6 +2,9 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Firebase Auth: RTDB fetch 에 토큰 자동 부착 (지점 공용 가격 수정 저장용) -->
+<script type="module" src="../fb-auth-fetch.js?v=1"></script>
 <title>Canva 가격표 갤러리 — Kimchi Mart</title>
 <style>
 * { box-sizing: border-box; }
@@ -77,7 +80,21 @@ main { max-width: 1400px; margin: 0 auto; padding: 18px 22px 60px; }
   display: inline-block;
 }
 .lb-stage img { display: block; max-width: 100%; max-height: calc(100vh - 80px); border-radius: 8px; user-select: none; -webkit-user-drag: none; }
-.lb-stage.editing { cursor: crosshair; }
+.lb-stage.editing { cursor: crosshair; touch-action: none; }
+.lb-stage.editing .ov { touch-action: none; }
+.page-card .edited {
+  position: absolute; bottom: 30px; left: 6px;
+  background: #dc2626; color: #fff; font-size: .7em; font-weight: 800;
+  padding: 2px 7px; border-radius: 99px; pointer-events: none;
+}
+.lb .hint {
+  position: absolute; top: 62px; left: 50%; transform: translateX(-50%);
+  background: #fbbf24; color: #1a1a1a; font-weight: 700; font-size: .85em;
+  padding: 6px 12px; border-radius: 8px; display: none; white-space: nowrap; z-index: 2;
+}
+.lb.editing-on .hint { display: block; }
+.lb .lock { font-size: .78em; color: #bbb; align-self: center; padding: 0 4px; }
+
 
 /* Price overlay (covers old price, shows new) */
 .ov {
@@ -300,7 +317,16 @@ body.pick-mode .page-card .star { display: none; }
   main { padding: 10px; }
   .design header.dh { padding: 10px 14px; }
 }
-</style>
+@media (max-width: 600px) {
+  .lb { padding: 150px 6px 64px; }
+  .lb .toolbar { top: 10px; left: 62px; right: 62px; transform: none; flex-wrap: wrap; justify-content: center; gap: 6px; padding: 6px; }
+  .lb .toolbar button { padding: 8px 10px; font-size: .84em; }
+  .lb .toolbar #btnDoneOv { display: none !important; }
+  .lb .hint { top: 104px; left: 8px; right: 8px; transform: none; white-space: normal; text-align: center; font-size: .8em; }
+  .lb .nav { width: 40px; height: 40px; top: auto; bottom: 10px; transform: none; }
+  .lb .info { bottom: 12px; font-size: .78em; max-width: 64vw; }
+  .lb-stage, .lb-stage img { max-height: calc(100vh - 220px); }
+}</style>
 </head>
 <body>
 <header>
@@ -370,11 +396,13 @@ body.pick-mode .page-card .star { display: none; }
   <button class="nav prev" onclick="navLb(-1)">‹</button>
   <button class="nav next" onclick="navLb(1)">›</button>
   <div class="toolbar">
-    <button id="btnEdit" onclick="toggleEdit()">✏️ 가격 수정</button>
+    <button id="btnEdit" onclick="toggleEdit()" style="display:none">✏️ 가격 수정</button>
+    <span class="lock" id="lockNote">🔒 매니저 로그인 시 가격 수정</span>
     <button onclick="addOverlay()" id="btnAddOv" style="display:none">+ 새 가격 추가</button>
     <button onclick="clearOverlays()" id="btnClearOv" style="display:none">🗑️ 모두 삭제</button>
     <button onclick="toggleEdit(true)" id="btnDoneOv" style="display:none">✅ 완료</button>
   </div>
+  <div class="hint" id="lbHint">👉 틀린 가격 위를 누르고 새 가격 입력 · 박스는 끌어서 이동 · 박스 누르면 고치기</div>
   <div class="lb-stage" id="lbStage">
     <img id="lbImg" alt="">
   </div>
@@ -558,6 +586,9 @@ async function load() {
   DESIGNS = AVAILABLE_DESIGNS.map(d => ({ ...d, available: true, category: categorize(d.title) }));
   render();
   refreshBagUI();
+  applyEditPermission();
+  whoAmI();
+  loadShared();
 }
 
 function render() {
@@ -643,6 +674,7 @@ function loadPages(el) {
   }
   container.innerHTML = html.join('') || '<div style="color:#999;font-size:.85em;padding:14px">즐겨찾기한 페이지 없음</div>';
   container.dataset.loaded = '1';
+  markEditedCards();
 }
 
 // In normal mode: click → lightbox. In pick-mode: click → toggle bag.
@@ -678,8 +710,8 @@ function openLb(designId, pageNum) {
   LB_LIST = [];
   for (let i = 1; i <= d.page_count; i++) LB_LIST.push({ id: designId, title: d.title, page: i });
   LB_IDX = pageNum - 1;
-  showLb();
   document.getElementById('lb').classList.add('show');
+  showLb();
   document.body.style.overflow = 'hidden';   // prevent background scrolling
 }
 function showLb() {
@@ -687,8 +719,12 @@ function showLb() {
   if (!item) return;
   const num = String(item.page).padStart(3, '0');
   document.getElementById('lbImg').src = `designs/${item.id}/p${num}.webp`;
-  document.getElementById('lbInfo').innerHTML =
-    `<b>${escHtml(item.title)}</b> · 페이지 ${item.page} / ${LB_LIST.length}`;
+  // 사진 크기가 정해진 뒤 가격 박스 글씨 크기 다시 맞춤
+  document.getElementById('lbImg').onload = () => {
+    const st = document.getElementById('lbStage');
+    [...st.querySelectorAll('.ov')].forEach(el => applyOverlayFontSize(el, el._data, st));
+  };
+  updateLbInfo();
   // Star button reflects current favorite state
   const k = favKey(item.id, item.page);
   const fav = document.getElementById('lbFav');
@@ -747,11 +783,124 @@ let OVERLAYS = (() => {
   try { return JSON.parse(localStorage.getItem(OV_KEY) || '{}'); }
   catch (e) { return {}; }
 })();
-function saveOverlays() {
+function saveOverlaysLocal() {
   try { localStorage.setItem(OV_KEY, JSON.stringify(OVERLAYS)); }
   catch (e) {}
 }
 function ovKey(id, page) { return id + ':' + page; }
+
+// --- 지점 공용 저장 (Firebase) — 한 매니저가 고치면 모든 지점에 같은 가격 ---
+// 경로: price-tag-sessions/gallery-overlays/{designId}/p{page} = {list, by, at}
+const FB_DB = 'https://kimchi-mart-order-default-rtdb.firebaseio.com';
+const SHARED_PATH = 'price-tag-sessions/gallery-overlays';
+const EDIT_ROLES = /^(OWNER|EXECUTIVE|MANAGER|ASSISTANT_MANAGER|SUPERVISOR)$/;
+let ME = { uid: null, name: '', role: '', canEdit: false };
+let SHARED_META = {};          // 'id:page' -> {by, at}
+const SAVE_TIMERS = {};
+
+async function waitAuthHelper() {
+  for (let i = 0; i < 40 && !window.__getAuthToken; i++) await new Promise(r => setTimeout(r, 75));
+  return window.__getAuthToken ? await window.__getAuthToken() : null;
+}
+async function whoAmI() {
+  try {
+    const tok = await waitAuthHelper();
+    if (!tok) return;
+    const b = tok.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const pl = JSON.parse(decodeURIComponent(escape(atob(b + '==='.slice((b.length + 3) % 4)))));
+    const uid = pl.user_id || pl.sub;
+    if (!uid) return;
+    const r = await fetch(`${FB_DB}/users/${uid}.json`);
+    if (!r.ok) return;
+    const u = await r.json() || {};
+    ME = { uid, name: u.name || u.displayName || '', role: u.role || '',
+           canEdit: u.status === 'approved' && EDIT_ROLES.test(u.role || '') };
+  } catch (e) {}
+  applyEditPermission();
+}
+function applyEditPermission() {
+  document.getElementById('btnEdit').style.display = ME.canEdit ? '' : 'none';
+  document.getElementById('lockNote').style.display = ME.canEdit ? 'none' : '';
+}
+async function loadShared() {
+  try {
+    await waitAuthHelper();
+    const r = await fetch(`${FB_DB}/${SHARED_PATH}.json`);
+    if (!r.ok) return;
+    const j = await r.json() || {};
+    for (const id in j) for (const pk in (j[id] || {})) {
+      const rec = j[id][pk] || {};
+      const k = ovKey(id, parseInt(pk.slice(1), 10));
+      const list = Array.isArray(rec.list) ? rec.list : Object.values(rec.list || {});
+      OVERLAYS[k] = list.filter(Boolean);
+      SHARED_META[k] = { by: rec.by || '', at: rec.at || 0 };
+    }
+    saveOverlaysLocal();
+    markEditedCards();
+    if (document.getElementById('lb').classList.contains('show')) {
+      const item = LB_LIST[LB_IDX];
+      if (item && !document.getElementById('lbStage').classList.contains('editing')) {
+        renderOverlaysOnStage(item.id, item.page); updateLbInfo();
+      }
+    }
+  } catch (e) {}
+}
+// 지금 보고 있는 페이지를 공용 저장소에 올림 (0.4초 모아서)
+function saveOverlays() {
+  saveOverlaysLocal();
+  const item = LB_LIST[LB_IDX];
+  if (!item || !ME.canEdit) return;
+  const k = ovKey(item.id, item.page);
+  clearTimeout(SAVE_TIMERS[k]);
+  SAVE_TIMERS[k] = setTimeout(() => pushPage(item.id, item.page), 400);
+}
+async function pushPage(id, page) {
+  const k = ovKey(id, page);
+  const list = (OVERLAYS[k] || []).map(o => ({ x: +o.x.toFixed(4), y: +o.y.toFixed(4),
+    text: String(o.text || '').slice(0, 40), fontSize: +(o.fontSize || 0.10).toFixed(4) }));
+  const body = list.length ? { list, by: ME.name || '?', at: Date.now() } : null;
+  try {
+    const r = await fetch(`${FB_DB}/${SHARED_PATH}/${id}/p${page}.json`,
+      { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (!r.ok) throw new Error(r.status);
+    if (body) SHARED_META[k] = { by: body.by, at: body.at }; else delete SHARED_META[k];
+    markEditedCards(); updateLbInfo();
+  } catch (e) {
+    alert('⚠️ 저장 실패 — 인터넷·로그인 확인 후 다시 해 주세요. (' + e.message + ')');
+  }
+}
+function markEditedCards() {
+  document.querySelectorAll('.design.open .page-card').forEach(card => {
+    const id = card.closest('.design').dataset.id, page = +card.dataset.page;
+    const has = (OVERLAYS[ovKey(id, page)] || []).length > 0;
+    let b = card.querySelector('.edited');
+    if (has && !b) { b = document.createElement('span'); b.className = 'edited'; b.textContent = '✏️ 가격 수정됨'; card.appendChild(b); }
+    if (!has && b) b.remove();
+  });
+}
+function fmtPrice(v) {
+  v = String(v || '').trim();
+  if (/^\d+(\.\d{1,2})?$/.test(v)) v = '$' + (v.includes('.') ? v : v + '.00');
+  return v;
+}
+function askPrice(cur) {
+  const v = prompt('새 가격을 입력하세요 (예: 5.99 → $5.99, 2/$5)', cur || '');
+  if (v === null) return null;
+  return fmtPrice(v) || null;
+}
+function updateLbInfo() {
+  const item = LB_LIST[LB_IDX];
+  if (!item) return;
+  const m = SHARED_META[ovKey(item.id, item.page)];
+  const has = (OVERLAYS[ovKey(item.id, item.page)] || []).length > 0;
+  let ed = '';
+  if (has && m && m.at) {
+    const d = new Date(m.at);
+    ed = ` · <span style="color:#fca5a5">✏️ ${escHtml(m.by)} ${d.getMonth()+1}/${d.getDate()} 수정</span>`;
+  }
+  document.getElementById('lbInfo').innerHTML =
+    `<b>${escHtml(item.title)}</b> · 페이지 ${item.page} / ${LB_LIST.length}${ed}`;
+}
 
 function applyOverlayFontSize(el, ov, stage) {
   // fontSize is stored as a fraction of stage width (e.g. 0.10 = 10%)
@@ -783,19 +932,21 @@ function addOverlayNode(stage, ov) {
     </div>`;
   el._data = ov;
   applyOverlayFontSize(el, ov, stage);
-  // Drag (mouse)
-  let dragging = false, sx=0, sy=0, ox=0, oy=0;
-  el.addEventListener('mousedown', e => {
+  // Drag (마우스·손가락 공통) — 거의 안 움직이고 떼면 = 가격 고치기
+  let dragging = false, moved = false, sx=0, sy=0, ox=0, oy=0;
+  el.addEventListener('pointerdown', e => {
     if (!stage.classList.contains('editing')) return;
-    if (e.target.tagName === 'BUTTON' || el.querySelector('.t').isContentEditable) return;
-    dragging = true;
+    if (e.target.tagName === 'BUTTON') return;
+    dragging = true; moved = false;
     sx = e.clientX; sy = e.clientY;
     const r = stage.getBoundingClientRect();
     ox = ov.x * r.width; oy = ov.y * r.height;
-    e.preventDefault();
+    e.preventDefault(); e.stopPropagation();
   });
-  document.addEventListener('mousemove', e => {
+  document.addEventListener('pointermove', e => {
     if (!dragging) return;
+    if (Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy) > 6) moved = true;
+    if (!moved) return;
     const r = stage.getBoundingClientRect();
     const nx = (ox + e.clientX - sx) / r.width;
     const ny = (oy + e.clientY - sy) / r.height;
@@ -804,22 +955,15 @@ function addOverlayNode(stage, ov) {
     el.style.left = (ov.x * 100) + '%';
     el.style.top = (ov.y * 100) + '%';
   });
-  document.addEventListener('mouseup', () => { if (dragging) { dragging = false; saveOverlays(); } });
-  // Double-click to edit text
   const t = el.querySelector('.t');
-  t.addEventListener('dblclick', () => {
-    t.contentEditable = 'true';
-    t.focus();
-    document.execCommand('selectAll', false, null);
+  document.addEventListener('pointerup', () => {
+    if (!dragging) return;
+    dragging = false;
+    if (moved) { saveOverlays(); return; }
+    const v = askPrice(ov.text);
+    if (v) { ov.text = v; t.textContent = v; saveOverlays(); }
   });
-  t.addEventListener('blur', () => {
-    t.contentEditable = 'false';
-    ov.text = t.textContent.trim() || '$0.00';
-    saveOverlays();
-  });
-  t.addEventListener('keydown', e => {
-    if (e.key === 'Enter') { e.preventDefault(); t.blur(); }
-  });
+  el.addEventListener('click', e => e.stopPropagation());
   stage.appendChild(el);
   return el;
 }
@@ -837,7 +981,35 @@ function toggleEdit(forceOff) {
   document.getElementById('btnDoneOv').style.display = editing ? '' : 'none';
   // Make existing overlays editable / not
   [...stage.querySelectorAll('.ov')].forEach(el => el.classList.toggle('editing', editing));
+  document.getElementById('lb').classList.toggle('editing-on', editing);
 }
+
+// 편집 중 사진(틀린 가격 자리)을 누르면 → 새 가격 입력 → 그 자리에 박스
+function placeOverlayAt(fx, fy) {
+  const item = LB_LIST[LB_IDX];
+  if (!item || !ME.canEdit) return;
+  const v = askPrice('');
+  if (!v) return;
+  const k = ovKey(item.id, item.page);
+  OVERLAYS[k] = OVERLAYS[k] || [];
+  const ov = { x: fx, y: fy, text: v, fontSize: 0.12 };
+  OVERLAYS[k].push(ov);
+  const stage = document.getElementById('lbStage');
+  const node = addOverlayNode(stage, ov);
+  node.classList.add('editing');
+  // 누른 곳이 박스 가운데 오도록
+  const r = stage.getBoundingClientRect();
+  ov.x = Math.max(0, Math.min(.95, fx - node.offsetWidth / 2 / r.width));
+  ov.y = Math.max(0, Math.min(.95, fy - node.offsetHeight / 2 / r.height));
+  node.style.left = (ov.x * 100) + '%'; node.style.top = (ov.y * 100) + '%';
+  saveOverlays();
+}
+document.getElementById('lbStage').addEventListener('click', e => {
+  const stage = e.currentTarget;
+  if (!stage.classList.contains('editing') || e.target.closest('.ov')) return;
+  const r = stage.getBoundingClientRect();
+  placeOverlayAt((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+});
 
 function addOverlay() {
   const item = LB_LIST[LB_IDX];
@@ -846,18 +1018,13 @@ function addOverlay() {
   OVERLAYS[k] = OVERLAYS[k] || [];
   // Default: 12% of stage width (matches typical large price text in price tags).
   // Placed at center so the user just drags onto the old price.
-  const ov = { x: 0.35, y: 0.40, text: '$0.00', fontSize: 0.12 };
+  const v = askPrice('');
+  if (!v) return;
+  const ov = { x: 0.35, y: 0.40, text: v, fontSize: 0.12 };
   OVERLAYS[k].push(ov);
   saveOverlays();
   const node = addOverlayNode(document.getElementById('lbStage'), ov);
   node.classList.add('editing');
-  // Auto-focus for typing
-  setTimeout(() => {
-    const t = node.querySelector('.t');
-    t.contentEditable = 'true';
-    t.focus();
-    document.execCommand('selectAll', false, null);
-  }, 50);
 }
 
 // Resize an overlay by stepping fontSize fraction up or down.

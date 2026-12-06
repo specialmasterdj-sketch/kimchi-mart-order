@@ -220,7 +220,7 @@
 
 <script>window.KM_PC_ONLY = 1;</script><script src="recommend.js?v=20261206b"></script>
 <!-- 🏬 헐리우드 경유 품목 (2026-09-19) -->
-<script src="hub.js?v=20261204d"></script>
+<script src="hub.js?v=20261206a"></script>
 <script src="product-images.js?v=20260726a"></script>
 <script>
 // Recommended-products filter state — toggled from a chip above the grid.
@@ -870,7 +870,7 @@ function clearCart(){
   const u = (function(){ try { return JSON.parse(localStorage.getItem('chat.me')||'null')?.name || ''; } catch(_){ return ''; } })();
   if (window.kmClearBlocked && window.kmClearBlocked(b)) return;   // 🛡️ 2026-12-04 다른 지점 사람은 못 비운다
   const warn = t('clearWarn', { b: b || '?', types, units });
-  if (!(window.kmClearConfirm ? window.kmClearConfirm(warn) : confirm(warn))) return;
+  if (!(window.kmClearConfirm ? window.kmClearConfirm(warn, types) : confirm(warn))) return;
   logWisOrdered();
   try {
     const fb = window.__kmFb;

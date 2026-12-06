@@ -168,20 +168,31 @@
   //   코럴은 수퍼바이저가 발주·비우기를 하므로(기록 확인) 수퍼바이저까지 허용한다.
   function clearRoleOk(meObj){
     const r = String((meObj && meObj.role) || '').toUpperCase();
-    return /OWNER|EXECUTIVE|MANAGER|SUPERVISOR/.test(r);
+    // 오래된 로그인 기록엔 role 이 비어 있고 isManager 만 있는 기기가 있다 — 그것도 매니저로 본다
+    return /OWNER|EXECUTIVE|MANAGER|SUPERVISOR/.test(r) || !!(meObj && meObj.isManager === true);
   }
-  function clearWordOk(typed){
+  // 🔧 2026-12-06 전무님: "마이애미 지우기가 안된데." — 한국어 화면에서 '비우기' 를 한글로 쳐야 했는데
+  //   매장 PC·폰에 한글 자판이 없으면 칠 방법이 없었다(12/04 이후 비운 기록 0건).
+  //   → 어느 자판으로도 칠 수 있는 **숫자(장바구니 종 수)** 로 바꾼다. 단어(비우기/CLEAR/VACIAR)도 계속 받는다.
+  function clearWordOk(typed, types){
     const w = String(typed == null ? '' : typed).trim().toUpperCase();
-    return w === '비우기' || w === 'CLEAR' || w === 'VACIAR';
+    if (w === '비우기' || w === 'CLEAR' || w === 'VACIAR') return true;
+    const n = +types;
+    return n > 0 && /^\d+$/.test(w) && +w === n;
   }
   window.kmClearRoleOk = clearRoleOk; window.kmClearWordOk = clearWordOk;
-  /** confirm(warn) 대신 쓴다 — 단어를 맞게 쳐야 true */
-  window.kmClearConfirm = function(warn){
-    const word = T('비우기', 'CLEAR', 'VACIAR');
-    const typed = prompt(String(warn || '') + '\n\n' + T('정말 비우려면 아래에 "비우기" 라고 입력하세요.', 'To really clear it, type CLEAR below.', 'Para vaciarlo de verdad, escribe VACIAR abajo.'), '');
+  /** confirm(warn) 대신 쓴다 — 종 수(숫자)를 맞게 쳐야 true. types 를 모르면 예전 확인창 한 번. */
+  window.kmClearConfirm = function(warn, types){
+    const n = +types;
+    if (!(n > 0) || typeof prompt !== 'function') return confirm(String(warn || ''));
+    const typed = prompt(String(warn || '') + '\n\n' + T('👉 정말 비우려면 아래 칸에 숫자 ' + n + ' 을 입력하고 [확인]을 누르세요.',
+                                                       '👉 To really clear it, type the number ' + n + ' below and press OK.',
+                                                       '👉 Para vaciarlo de verdad, escribe el número ' + n + ' abajo y pulsa OK.'), '');
     if (typed == null) return false;
-    if (clearWordOk(typed)) return true;
-    alert(T('"' + word + '" 라고 입력하지 않아 비우지 않았습니다.', 'Not cleared — you did not type ' + word + '.', 'No se vació — no escribiste ' + word + '.'));
+    if (clearWordOk(typed, n)) return true;
+    alert(T('숫자 ' + n + ' 을 입력하지 않아 비우지 않았습니다.\n다시 [비우기]를 누르고 ' + n + ' 을 입력하세요.',
+            'Not cleared — you did not type ' + n + '.\nPress Clear again and type ' + n + '.',
+            'No se vació — no escribiste ' + n + '.\nPulsa Vaciar otra vez y escribe ' + n + '.'));
     return false;
   };
   /** 비우기 직전에 부른다 — 막아야 하면 알림을 띄우고 true */

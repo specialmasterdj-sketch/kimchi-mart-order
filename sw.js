@@ -1,4 +1,4 @@
-const CACHE_NAME = 'km-order-v213';   // 🔴 Top 1000 = 매일 점검 ✗ + 재고 🔴 긴급 함께 (2026-12-06)
+const CACHE_NAME = 'km-order-v214';   // 🔧 비우기 확인 = 한글 단어 대신 숫자(종 수) 입력 — 한글 자판 없는 매장에서 못 비우던 것 (2026-12-06)
 // 이미지 전용 캐시. v2 = 이전 버전(v1)이 외부 Wismettac 이미지를 no-cors 로
 // 가로채 캐시했던 깨진 opaque/error 응답을 전부 폐기하기 위해 이름을 올림.
 const IMG_CACHE = 'km-order-img-v2';

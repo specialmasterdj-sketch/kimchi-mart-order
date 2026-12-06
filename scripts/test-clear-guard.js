@@ -18,12 +18,16 @@ let r=pick(hist,{'12':4});
 assert.equal(r.entry.by,'HAN'); assert.deepEqual(r.add,{'10':2,'11__EA':3}); assert.equal(r.units,5);
 assert.equal(pick(hist,{'10':1,'11__EA':1,'12':1}).types,0,'두 번 눌러도 안 불어난다');
 assert.equal(pick(null,{}),null);
-for(const f of ['index.html','hanmi.html','rheebros.html','namdaemun.html','wismettac.html']){const s=fs.readFileSync(path.join(root,f),'utf8');assert(s.includes('kmClearBlocked('),f);assert(s.includes('hub.js?v=20261204d'),f);}
+for(const f of ['index.html','hanmi.html','rheebros.html','namdaemun.html','wismettac.html']){const s=fs.readFileSync(path.join(root,f),'utf8');assert(s.includes('kmClearBlocked('),f);assert(s.includes('hub.js?v=20261206a'),f);}
 const roleOk=new Function(grab(hub,'clearRoleOk')+'return clearRoleOk;')(), wordOk=new Function(grab(hub,'clearWordOk')+'return clearWordOk;')();
 for(const r of ['MANAGER','ASSISTANT_MANAGER','ASSISTANT MANAGER','SUPERVISOR','OWNER','EXECUTIVE','manager']) assert.equal(roleOk({role:r}),true,r);
 for(const r of ['CASHIER','STAFF','DELI','PRODUCE','CASHIER/STOCKER','',undefined]) assert.equal(roleOk({role:r}),false,String(r));
 assert.equal(roleOk(null),false);
 for(const w of ['비우기',' clear ','Vaciar']) assert.equal(wordOk(w),true,w);
 for(const w of ['','y','ok','비우',null]) assert.equal(wordOk(w),false,String(w));
-for(const f of ['index.html','hanmi.html','rheebros.html','namdaemun.html','wismettac.html']) assert(fs.readFileSync(path.join(root,f),'utf8').includes('kmClearConfirm(warn)'),f);
+for(const f of ['index.html','hanmi.html','rheebros.html','namdaemun.html','wismettac.html']) assert(fs.readFileSync(path.join(root,f),'utf8').includes('kmClearConfirm(warn, types)'),f);
+// 2026-12-06 숫자 입력
+assert.equal(wordOk('82',82),true); assert.equal(wordOk(' 82 ',82),true); assert.equal(wordOk('81',82),false);
+assert.equal(wordOk('',82),false); assert.equal(wordOk('0',0),false); assert.equal(wordOk('clear',82),true);
+assert.equal(roleOk({isManager:true}),true); assert.equal(roleOk({role:'STAFF',isManager:false}),false);
 console.log('ok clear-guard');

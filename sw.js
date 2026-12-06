@@ -1,4 +1,4 @@
-const CACHE_NAME = 'km-order-v211';   // 🛡️ 비우기 = 매니저급 이상 + '비우기' 직접 입력 (2026-12-04)
+const CACHE_NAME = 'km-order-v212';   // 🔴 Top 500 → Top 1000 재고 점검 기준 (2026-12-06)
 // 이미지 전용 캐시. v2 = 이전 버전(v1)이 외부 Wismettac 이미지를 no-cors 로
 // 가로채 캐시했던 깨진 opaque/error 응답을 전부 폐기하기 위해 이름을 올림.
 const IMG_CACHE = 'km-order-img-v2';

@@ -83,7 +83,7 @@
     return '<a class="km-hub-req" href="' + esc(reqUrl(vendor, pid)) + '" onclick="event.stopPropagation()">' +
       '🏬 ' + T('라스올라스에 요청', 'Request from Las Olas', 'Pedir a Las Olas') + ' →</a>' +
       '<div class="km-hub-note">' + T('이 상품은 벤더에 직접 주문하지 않고 라스올라스에서 받습니다', 'Not ordered from the vendor — Las Olas sends it', 'No se pide al proveedor — lo envía Las Olas') +
-      (it && it.caseSize ? ' · ' + T('1박스 ', 'case ', 'caja ') + esc(it.caseSize) + T('개', '', '') : '') + '</div>';
+      ' · 1CS' + '</div>';
   }
   // setQty 앞에서 부른다. true 면 막은 것.
   function guard(vendor, pid, nextQty, curQty){
@@ -113,20 +113,14 @@
       try { if (S.lookup) p = S.lookup(vendor, id); } catch(e){}
       p = p || (vend.products || []).find(x => String(x.id) === String(id)) || {};
       const size = p.size || p.packSize || p.unit || '';
-      let guess = '';
-      try { const m = String(size).match(/^\s*(\d+)\s*\//) || String(size).match(/(\d+)\s*[xX×]/); if (m) guess = m[1]; } catch(e){}
-      const ans = prompt(T('🏬 라스올라스 경유로 지정합니다.\n' + (p.name || p.nameKr || id) + '\n\n1박스에 몇 개 들어있나요? (지점들이 개수로 요청합니다)',
-                          'Route via Las Olas:\n' + (p.name || id) + '\n\nUnits per case?',
-                          'Vía Las Olas:\n' + (p.name || id) + '\n\n¿Unidades por caja?'), guess);
-      if (ans === null) return;
-      const cs = parseInt(ans, 10) || 0;
+      // 2026-12-06 사장님: Route to Las Olas 는 전부 1CS 단위 — 박스당 개수 묻지 않고 바로 지정
       let img = p.image || '';
       if (img && !/^(https?:|data:)/.test(img)) img = ORDER_APP + img.replace(/^\.?\//, '');
       await S.fb.set(ref, {
         vendor: vendor, vendorName: vend.name || S.vendorName || vendor, vendorNameKr: vend.nameKr || S.vendorNameKr || '',
         pid: String(id), name: p.name || p.nameKr || String(id), nameKr: p.nameKr || '',
         size: size, brand: p.brand || '', barcode: p.barcode || '', price: p.price || 0,
-        image: img, caseSize: cs, active: true,
+        image: img, caseSize: 0, unit: 'CS', active: true,
         by: me().name || '', ts: Date.now()
       });
     } catch(e){

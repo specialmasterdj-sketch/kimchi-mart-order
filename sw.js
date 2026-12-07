@@ -1,4 +1,4 @@
-const CACHE_NAME = 'km-order-v218';   // 🏬 Route 품목: 벤더 오더 잠금 + 라스올라스에서 낱개 받기 버튼 (2026-12-06)
+const CACHE_NAME = 'km-order-v219';   // 🏬 경유 지정 때 오더센터 카테고리·카탈로그 쪽 저장 (2026-12-07)
 // 이미지 전용 캐시. v2 = 이전 버전(v1)이 외부 Wismettac 이미지를 no-cors 로
 // 가로채 캐시했던 깨진 opaque/error 응답을 전부 폐기하기 위해 이름을 올림.
 const IMG_CACHE = 'km-order-img-v2';

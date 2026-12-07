@@ -120,6 +120,8 @@
         pid: String(id), name: p.name || p.nameKr || String(id), nameKr: p.nameKr || '',
         size: size, brand: p.brand || '', barcode: p.barcode || '', price: p.price || 0,
         image: img, caseSize: 0, unit: 'CS', active: true,
+        // 2026-12-07 사장님 "드라이·냉장 섞이면 안 돼 — 정확해야": 오더센터 카테고리·카탈로그 쪽을 같이 저장 → Route 가 같은 순서로 묶는다
+        category: String(p.category || ''), categoryKr: String(p.categoryKr || ((window.HANMI_PRODUCTS || []).find(x => String(x.id) === String(id)) || {}).categoryKr || ''), catPage: +p.catalogPage || 0,
         by: me().name || '', ts: Date.now()
       });
     } catch(e){

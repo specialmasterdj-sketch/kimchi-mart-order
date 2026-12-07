@@ -75,7 +75,7 @@
     const on = isHub(vendor, pid);
     return '<button type="button" class="km-hub-toggle' + (on ? ' on' : '') + '" ' +
       'onclick="event.stopPropagation();kmHub.toggle(\'' + esc(vendor) + '\',\'' + esc(String(pid).replace(/'/g, "\\'")) + '\')">' +
-      (on ? '🏬 ' + T('경유 해제', 'Remove hub', 'Quitar') : '🏬 ' + T('경유 지정', 'Route via Las Olas', 'Vía Las Olas')) + '</button>';
+      (on ? '🏬 ' + T('라스올라스 해제', 'Remove Las Olas', 'Quitar Las Olas') : '🏬 ' + T('Route 라스올라스', 'Route via Las Olas', 'Vía Las Olas')) + '</button>';
   }
   // 라스올라스가 아닌 지점의 +/− 자리
   // 🔒 2026-12-06 사장님: "라우트를 누른 아이템은 다른 지점에서 오더할 수 없게" — 요청 버튼 없이 잠금만 (라스올라스가 대표 오더해서 나눠 줌)

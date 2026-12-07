@@ -79,17 +79,20 @@
   }
   // 라스올라스가 아닌 지점의 +/− 자리
   // 🔒 2026-12-06 사장님: "라우트를 누른 아이템은 다른 지점에서 오더할 수 없게" — 요청 버튼 없이 잠금만 (라스올라스가 대표 오더해서 나눠 줌)
+  //   + 사장님 같은 날: "지점에서 라우트 라스올라스에 와서 클릭하는 목적은 낱개를 얻기 위함" → 벤더 오더는 잠그고, 낱개 받기 버튼
   function requestHTML(vendor, pid){
-    return '<div class="km-hub-lock">🔒 ' + T('라스올라스 대표 오더 품목', 'Las Olas hub item', 'Producto vía Las Olas') + '</div>' +
-      '<div class="km-hub-note">' + T('지점 오더 불가 — 라스올라스가 오더해서 트럭으로 보내 줍니다', 'Stores cannot order — Las Olas orders and sends it by truck', 'Las tiendas no lo piden — Las Olas lo pide y lo envía') + '</div>';
+    return '<div class="km-hub-lock">🔒 ' + T('벤더 오더 불가 — 라스올라스 품목', 'No vendor order — Las Olas item', 'No pedir al proveedor — Las Olas') + '</div>' +
+      '<a class="km-hub-req" href="' + esc(reqUrl(vendor, pid)) + '" onclick="event.stopPropagation()">🏬 ' +
+      T('라스올라스에서 낱개 받기', 'Get units from Las Olas', 'Pedir unidades a Las Olas') + ' →</a>' +
+      '<div class="km-hub-note">' + T('필요한 낱개 수만 적으면 라스올라스가 트럭으로 보내 줍니다', 'Enter the units you need — Las Olas sends them by truck', 'Ponga las unidades — Las Olas las envía en camión') + '</div>';
   }
   // setQty 앞에서 부른다. true 면 막은 것.
   function guard(vendor, pid, nextQty, curQty){
     if (!blocked(vendor, pid)) return false;
     if (!(nextQty > (curQty || 0))) return false;           // 줄이기·지우기는 허용
-    alert(T('🔒 라스올라스 대표 오더 품목입니다.\n지점에서는 오더할 수 없습니다. 라스올라스가 오더해서 트럭으로 보내 줍니다.',
-            '🔒 Las Olas hub item.\nStores cannot order it. Las Olas orders it and sends it by truck.',
-            '🔒 Producto vía Las Olas.\nLas tiendas no pueden pedirlo. Las Olas lo pide y lo envía en camión.'));
+    if (confirm(T('🔒 라스올라스 품목입니다 — 벤더에 직접 오더할 수 없습니다.\n\nRoute to Las Olas 에서 낱개로 받을까요?',
+                  '🔒 Las Olas item — cannot be ordered from the vendor.\n\nGet units from Las Olas in Route to Las Olas?',
+                  '🔒 Producto de Las Olas — no se pide al proveedor.\n\n¿Pedir unidades en Route to Las Olas?'))) location.href = reqUrl(vendor, pid);
     return true;
   }
   async function toggle(vendor, pid){

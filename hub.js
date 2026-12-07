@@ -78,22 +78,18 @@
       (on ? '🏬 ' + T('경유 해제', 'Remove hub', 'Quitar') : '🏬 ' + T('경유 지정', 'Route via Las Olas', 'Vía Las Olas')) + '</button>';
   }
   // 라스올라스가 아닌 지점의 +/− 자리
+  // 🔒 2026-12-06 사장님: "라우트를 누른 아이템은 다른 지점에서 오더할 수 없게" — 요청 버튼 없이 잠금만 (라스올라스가 대표 오더해서 나눠 줌)
   function requestHTML(vendor, pid){
-    const it = item(vendor, pid);
-    return '<a class="km-hub-req" href="' + esc(reqUrl(vendor, pid)) + '" onclick="event.stopPropagation()">' +
-      '🏬 ' + T('라스올라스에 요청', 'Request from Las Olas', 'Pedir a Las Olas') + ' →</a>' +
-      '<div class="km-hub-note">' + T('이 상품은 벤더에 직접 주문하지 않고 라스올라스에서 받습니다', 'Not ordered from the vendor — Las Olas sends it', 'No se pide al proveedor — lo envía Las Olas') +
-      ' · 1CS' + '</div>';
+    return '<div class="km-hub-lock">🔒 ' + T('라스올라스 대표 오더 품목', 'Las Olas hub item', 'Producto vía Las Olas') + '</div>' +
+      '<div class="km-hub-note">' + T('지점 오더 불가 — 라스올라스가 오더해서 트럭으로 보내 줍니다', 'Stores cannot order — Las Olas orders and sends it by truck', 'Las tiendas no lo piden — Las Olas lo pide y lo envía') + '</div>';
   }
   // setQty 앞에서 부른다. true 면 막은 것.
   function guard(vendor, pid, nextQty, curQty){
     if (!blocked(vendor, pid)) return false;
     if (!(nextQty > (curQty || 0))) return false;           // 줄이기·지우기는 허용
-    if (confirm(T('🏬 라스올라스 경유 품목입니다.\n벤더에 직접 주문할 수 없고 라스올라스에서 받습니다.\n\nRoute to Las Olas 에서 요청할까요?',
-                  '🏬 This item is routed via Las Olas.\nIt cannot be ordered from the vendor directly.\n\nOpen Route to Las Olas to request it?',
-                  '🏬 Este producto va vía Las Olas.\nNo se puede pedir al proveedor.\n\n¿Abrir Route to Las Olas para pedirlo?'))){
-      location.href = reqUrl(vendor, pid);
-    }
+    alert(T('🔒 라스올라스 대표 오더 품목입니다.\n지점에서는 오더할 수 없습니다. 라스올라스가 오더해서 트럭으로 보내 줍니다.',
+            '🔒 Las Olas hub item.\nStores cannot order it. Las Olas orders it and sends it by truck.',
+            '🔒 Producto vía Las Olas.\nLas tiendas no pueden pedirlo. Las Olas lo pide y lo envía en camión.'));
     return true;
   }
   async function toggle(vendor, pid){
@@ -139,6 +135,7 @@
       '.km-hub-badge{display:inline-block;margin:3px 0;background:#ecfdf5;color:#166534;border:1px solid #86efac;border-radius:10px;padding:2px 8px;font-size:10.5px;font-weight:800}' +
       '.km-hub-toggle{display:block;width:100%;margin:4px 0;border:1px dashed #16a34a;background:#fff;color:#166534;border-radius:8px;padding:4px 6px;font-size:10.5px;font-weight:800;cursor:pointer;font-family:inherit}' +
       '.km-hub-toggle.on{background:#dcfce7;border-style:solid}' +
+      '.km-hub-lock{display:block;text-align:center;margin-top:6px;background:#fee2e2;color:#991b1b;border:1.5px solid #fca5a5;border-radius:10px;padding:9px 6px;font-size:12.5px;font-weight:900}' +
       '.km-hub-req{display:block;text-align:center;margin-top:6px;background:linear-gradient(135deg,#16a34a,#15803d);color:#fff;border-radius:10px;padding:9px 6px;font-size:12.5px;font-weight:900;text-decoration:none}' +
       '.km-hub-note{font-size:9.5px;color:#166534;text-align:center;margin-top:3px;font-weight:600;line-height:1.35}';
     (document.head || document.documentElement).appendChild(css);

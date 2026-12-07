@@ -176,7 +176,7 @@
     const dayStart = d => Date.parse(d + 'T00:00:00-05:00');
     const FRESH = 14 * 86400000;
     fetch('https://specialmasterdj-sketch.github.io/kfood-guide/top1000/' + store + '.json?d=' + t5Day(0))
-      .then(r => r.ok ? r.json() : null).then(j => { if (j && j.items) { sales = { days: +j.days || 90, q: {} }; j.items.forEach(it => { sales.q[it.code] = +it.qty || 0; }); recompute(); } })
+      .then(r => r.ok ? r.json() : null).then(j => { if (j && j.items) { sales = { days: +j.days || 90, q: {} }; T5.rank = {}; T5.store = store; j.items.forEach(it => { sales.q[it.code] = +it.qty || 0; T5.rank[it.code] = +it.rank || 0; }); recompute(); } })
       .catch(() => {});
     const recompute = () => {
       const marks = new Map();   // itemId → 표시 시각
@@ -424,6 +424,14 @@
     const item = m && m[String(productId)];
     const x = item && T5.st && T5.st.get(item);
     return x ? x.s : '';
+  }
+  // 🏆 2026-12-06 사장님: "오더센터에 같은 제품을 여러 밴더가 동시에 판매 — top1000 아이템이라는 별도의 표시가 필요"
+  //   → 이 지점 Top 1000 에 드는 상품이면 어느 벤더 화면이든 '🏆 TOP 1000 #순위' (벤더마다 따로 이어진 같은 제품 모두)
+  function t1kRank(productId){
+    const m = T5.map && T5.map[state.vendor];
+    const item = m && m[String(productId)];
+    const code = item && T5.codes && T5.codes[item] && T5.store && T5.codes[item][T5.store];
+    return (code && T5.rank && T5.rank[code]) || 0;
   }
   function t5Info(productId){
     const m = T5.map && T5.map[state.vendor];
@@ -857,6 +865,7 @@
     let c = '';
     if (isGlobal(productId)) c += ' km-rec-card';       // star → yellow box
     if (isBest(productId))   c += ' km-rec-best-card';  // best → red outline
+    if (t1kRank(productId))  c += ' km-t1k-card';       // 🏆 Top 1000
     const t5s = t5State(productId);
     if (t5s === 'out')  c += ' km-t5-out-card';    // 🔴 Top 500 매장에 없음 → 빨강 깜빡
     if (t5s === 'late') c += ' km-t5-late-card';   // 🟠 입고 지연 → 주황 깜빡
@@ -869,6 +878,8 @@
   // independent badges — a product can show either, both, or neither.
   function badgeHTML(productId){
     let out = '';
+    const rk = t1kRank(productId);
+    if (rk) out += '<span class="km-t1k-badge" title="Top 1000 — ' + esc5(T5.store || '') + ' #' + rk + '">🏆 TOP 1000 #' + rk + '</span>';
     const t5 = t5Info(productId);
     if (t5 && t5.s === 'out') out += '<span class="km-t5-out-badge" title="' + esc5(t5t('outTip')) + '">' + esc5(t5t('outB')) + '</span>';
     if (t5 && t5.s === 'late') out += '<span class="km-t5-out-badge km-t5-late-badge" title="' + esc5(t5t('lateTip', { d: t5md(t5.ts) })) + '">' + esc5(t5t('lateB', { d: t5md(t5.ts) })) + '</span>';
@@ -997,6 +1008,8 @@
     css.textContent = (
       // 🔴 Top 500 매장에 없음 — 빨간 테두리가 깜빡인다 (움직임 줄이기 설정이면 고정)
       '@keyframes kmT5Flash{0%,100%{box-shadow:0 0 0 3px rgba(220,38,38,.95),0 0 14px rgba(220,38,38,.55)}50%{box-shadow:0 0 0 3px rgba(220,38,38,.15),0 0 0 rgba(220,38,38,0)}}' +
+      '.km-t1k-badge{display:inline-block;margin:2px 4px 2px 0;padding:3px 8px;border-radius:999px;background:#1a5c3a;color:#fde68a;font-weight:900;font-size:11.5px;white-space:nowrap;letter-spacing:.2px}' +
+      '.km-t1k-card{outline:2px solid #1a5c3a;outline-offset:-2px;border-radius:12px}' +
       '@keyframes kmT5Badge{0%,100%{opacity:1}50%{opacity:.45}}' +
       '.km-t5-out-card{animation:kmT5Flash 1s ease-in-out infinite !important;border-radius:12px;position:relative}' +
       '.km-t5-out-badge{display:inline-block;margin:2px 4px 2px 0;padding:3px 8px;border-radius:999px;background:#dc2626;color:#fff;font-weight:800;font-size:11.5px;animation:kmT5Badge 1s ease-in-out infinite}' +

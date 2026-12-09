@@ -666,7 +666,8 @@ function render(){
        위 주석대로 글자를 안 쓰는 근거는 '카탈로그 칸 그림에 이미 인쇄돼 있다' 는 것뿐이다.
        ✏️ 로 더 큰 상품 사진으로 갈아 끼우면 그 전제가 깨져 번호도 이름도 없는 칸이 된다.
        → 갈아 끼운 칸에만 품번·이름·규격·바코드를 글자로 되살린다 (원래 칸은 그대로 둔다). */
-    const _txt = _uimg ? (
+    // 2026-12-08: 카탈로그 칸(images/hanmi·images/cj)이 아닌 사진(교체·빈칸)도 이름을 글자로 보여 준다
+    const _txt = (_uimg || !/^images\/(hanmi|cj)\//.test(p.image || '')) ? (
       '<div class="swaptxt">' +
         '<div class="st-name">' + esc(p.name || p.nameKr || '') + '</div>' +
         (p.nameKr ? '<div class="st-kr">' + esc(p.nameKr) + '</div>' : '') +

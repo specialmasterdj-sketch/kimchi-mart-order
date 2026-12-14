@@ -815,6 +815,19 @@ function ovKey(id, page) { return id + ':' + page; }
 // 경로: price-tag-sessions/gallery-overlays/{designId}/p{page} = {list, by, at}
 const FB_DB = 'https://kimchi-mart-order-default-rtdb.firebaseio.com';
 const SHARED_PATH = 'price-tag-sessions/gallery-overlays';
+// 사용 기록 (문제 생길 때 본사가 원인 확인용) — 누가·언제·무엇을 눌렀는지
+const GV = '20261214e';
+const SID = Math.random().toString(36).slice(2, 8);
+function glog(ev, extra) {
+  try {
+    const item = (typeof LB_LIST !== 'undefined' && LB_LIST[LB_IDX]) || null;
+    const body = { ev, v: GV, sid: SID, by: (ME && ME.name) || '?', at: Date.now(),
+      page: item ? item.id + ':' + item.page : '', ua: navigator.userAgent.slice(0, 120), ...(extra || {}) };
+    fetch(`${FB_DB}/price-tag-sessions/gallery-log/${Date.now()}_${SID}.json`,
+      { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {});
+  } catch (e) {}
+}
+window.addEventListener('error', e => glog('jsError', { msg: String(e.message || '').slice(0, 200) }));
 const EDIT_ROLES = /^(OWNER|EXECUTIVE|MANAGER|ASSISTANT_MANAGER|SUPERVISOR)$/;
 let ME = { uid: null, name: '', role: '', canEdit: false };
 let SHARED_META = {};          // 'id:page' -> {by, at}
@@ -839,6 +852,7 @@ async function whoAmI() {
            canEdit: u.status === 'approved' && EDIT_ROLES.test(u.role || '') };
   } catch (e) {}
   applyEditPermission();
+  glog('open', { canEdit: !!ME.canEdit, role: ME.role || '' });
 }
 function applyEditPermission() {
   document.getElementById('btnEdit').style.display = ME.canEdit ? '' : 'none';
@@ -892,8 +906,10 @@ async function pushPage(id, page) {
     if (body) SHARED_META[k] = { by: body.by, at: body.at }; else delete SHARED_META[k];
     markEditedCards(); updateLbInfo();
     showToast('✅ 저장됨 — 모든 지점에 반영');
+    glog('saved', { n: list.length });
   } catch (e) {
     showToast('⚠️ 저장 실패 (' + e.message + ')', true);
+    glog('saveFail', { msg: String(e.message) });
     alert('⚠️ 저장 실패 — 인터넷·로그인 확인 후 다시 해 주세요. (' + e.message + ')');
   }
 }
@@ -1118,6 +1134,7 @@ function addOverlayNode(stage, ov) {
 }
 
 function toggleEdit(forceOff) {
+  if (forceOff === undefined) glog('editBtn');
   const stage = document.getElementById('lbStage');
   const editing = (forceOff === true) ? false :
                   (forceOff === false) ? false :
@@ -1136,6 +1153,7 @@ function toggleEdit(forceOff) {
 // 편집 중 사진(틀린 가격 자리)을 누르면 → 새 가격 입력 → 그 자리에 박스
 async function placeOverlayAt(fx, fy) {
   const item = LB_LIST[LB_IDX];
+  glog('tapPrice', { canEdit: !!ME.canEdit });
   if (!item || !ME.canEdit) return;
   const auto = await autoBoxAt(item.id, item.page, fx, fy);   // 옛 가격 글자 자리·크기 자동
   const v = await askPrice('');
@@ -1322,6 +1340,7 @@ async function flattenPage(id, page) {
 function canvasBlob(c) { return new Promise(res => c.toBlob(res, 'image/png')); }
 async function printCurrentFlat() {
   const item = LB_LIST[LB_IDX]; if (!item) return;
+  glog('printFlat', { n: (OVERLAYS[ovKey(item.id, item.page)] || []).length });
   try {
     await loadShared();
     const c = await flattenPage(item.id, item.page);
@@ -1333,6 +1352,7 @@ async function printCurrentFlat() {
 }
 async function saveCurrentFlat() {
   const item = LB_LIST[LB_IDX]; if (!item) return;
+  glog('saveFlat', { n: (OVERLAYS[ovKey(item.id, item.page)] || []).length });
   try {
     await loadShared();
     const c = await flattenPage(item.id, item.page);
@@ -1351,6 +1371,7 @@ async function saveCurrentFlat() {
 async function printBag() {
   if (BAG.length === 0) { alert('인쇄할 페이지가 없습니다. 먼저 페이지를 선택하세요.'); return; }
   await loadShared();   // 다른 매니저가 방금 고친 가격까지 받아서 인쇄
+  glog('printBag', { n: BAG.length });
   const layout = parseInt(document.getElementById('layoutSel').value, 10) || 1;
   const area = document.getElementById('print-area');
   area.className = 'layout-' + layout;
@@ -1403,6 +1424,7 @@ document.getElementById('collapseAll').addEventListener('click', () => {
 
 function escHtml(s){return String(s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 
+glog('pageLoad');
 load();
 </script>
 <div id="priceDlg"><div class="box">

@@ -327,6 +327,9 @@ body.pick-mode .page-card .star { display: none; }
   .lb .info { bottom: 12px; font-size: .78em; max-width: 64vw; }
   .lb-stage, .lb-stage img { max-height: calc(100vh - 220px); }
 }
+/* 목록 작은 사진에도 고친 가격 표시 */
+.page-card .thumb{position:relative;container-type:inline-size;overflow:hidden}
+.page-card .thumb .tov{position:absolute;background:#fff;color:#dc2626;font-weight:900;font-family:'Arial Black','Arial',sans-serif;padding:.15em .3em;border-radius:2px;white-space:nowrap;line-height:1.05;letter-spacing:-.02em;text-align:center;pointer-events:none}
 /* 가격 입력창 — 브라우저 prompt() 대신 (아이패드·앱 안 브라우저에서 prompt 가 안 뜸) */
 #priceDlg{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:100000}
 #priceDlg.show{display:flex}
@@ -678,7 +681,7 @@ function loadPages(el) {
     const inBag = bagHas(id, i);
     html.push(`
       <div class="page-card${inBag ? ' picked' : ''}" data-page="${i}" onclick="onCardClick(event, '${id}', ${i})">
-        <img loading="lazy" src="designs/${id}/p${num}.webp" alt="${escHtml(d.title)} p${num}">
+        <div class="thumb"><img loading="lazy" src="designs/${id}/p${num}.webp" alt="${escHtml(d.title)} p${num}"></div>
         <button class="star${starred ? ' on' : ''}" onclick="toggleFav(event, '${id}', ${i})" title="즐겨찾기">★</button>
         <button class="pick" title="인쇄 모음에 추가">+</button>
         <div class="lbl">p${num}</div>
@@ -770,6 +773,7 @@ function toggleLbFav() {
 }
 function closeLb() {
   document.getElementById('lb').classList.remove('show');
+  markEditedCards();
   document.body.style.overflow = '';
 }
 function navLb(dir) {
@@ -892,6 +896,20 @@ function markEditedCards() {
     let b = card.querySelector('.edited');
     if (has && !b) { b = document.createElement('span'); b.className = 'edited'; b.textContent = '✏️ 가격 수정됨'; card.appendChild(b); }
     if (!has && b) b.remove();
+    // 작은 사진 위에도 고친 가격을 그대로 그림
+    const th = card.querySelector('.thumb');
+    if (th) {
+      th.querySelectorAll('.tov').forEach(n => n.remove());
+      for (const ov of (OVERLAYS[ovKey(id, page)] || [])) {
+        const d = document.createElement('div');
+        d.className = 'tov';
+        d.style.left = ((+ov.x || 0) * 100) + '%';
+        d.style.top = ((+ov.y || 0) * 100) + '%';
+        d.style.fontSize = ((ov.fontSize || 0.10) * 100).toFixed(2) + 'cqw';
+        d.textContent = ov.text || '';
+        th.appendChild(d);
+      }
+    }
   });
 }
 function fmtPrice(v) {

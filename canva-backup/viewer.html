@@ -413,6 +413,8 @@ body.pick-mode .page-card .star { display: none; }
   <button class="nav next" onclick="navLb(1)">›</button>
   <div class="toolbar">
     <button id="btnEdit" onclick="toggleEdit()" style="display:none">✏️ 가격 수정</button>
+    <button onclick="printCurrentFlat()" id="btnPrintFlat">🖨️ 새 가격으로 인쇄</button>
+    <button onclick="saveCurrentFlat()" id="btnSaveFlat">💾 새 가격 사진 저장</button>
     <span class="lock" id="lockNote">🔒 매니저 로그인 시 가격 수정</span>
     <button onclick="addOverlay()" id="btnAddOv" style="display:none">+ 새 가격 추가</button>
     <button onclick="clearOverlays()" id="btnClearOv" style="display:none">🗑️ 모두 삭제</button>
@@ -1189,6 +1191,63 @@ document.getElementById('pickToggle').addEventListener('click', () => {
 });
 
 // === Print ===
+// === 바뀐 가격을 사진에 새겨 넣기 (저장·인쇄용 한 장짜리 사진) ===
+function loadImg(src) {
+  return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('사진 로드 실패')); im.src = src; });
+}
+async function flattenPage(id, page) {
+  const num = String(page).padStart(3, '0');
+  const im = await loadImg(`designs/${id}/p${num}.webp`);
+  const W = im.naturalWidth, H = im.naturalHeight;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+  g.drawImage(im, 0, 0, W, H);
+  for (const ov of (OVERLAYS[ovKey(id, page)] || [])) {
+    const fs = (ov.fontSize || 0.10) * W;
+    g.font = `900 ${fs}px "Arial Black", Arial, sans-serif`;
+    g.textBaseline = 'top';
+    const text = String(ov.text || '');
+    const padX = fs * 0.3, padY = fs * 0.15;
+    const tw = g.measureText(text).width;
+    const x = (+ov.x || 0) * W, y = (+ov.y || 0) * H;
+    const bw = Math.max(tw + padX * 2, fs), bh = fs * 1.05 + padY * 2;
+    g.fillStyle = '#fff'; g.fillRect(x, y, bw, bh);
+    g.fillStyle = '#dc2626'; g.textAlign = 'center';
+    g.fillText(text, x + bw / 2, y + padY + fs * 0.03);
+    g.textAlign = 'left';
+  }
+  return c;
+}
+function canvasBlob(c) { return new Promise(res => c.toBlob(res, 'image/png')); }
+async function printCurrentFlat() {
+  const item = LB_LIST[LB_IDX]; if (!item) return;
+  try {
+    await loadShared();
+    const c = await flattenPage(item.id, item.page);
+    const area = document.getElementById('print-area');
+    area.className = 'layout-1';
+    area.innerHTML = `<div class="pp-page"><div class="cell"><img src="${c.toDataURL('image/png')}"></div></div>`;
+    setTimeout(() => window.print(), 400);
+  } catch (e) { alert('인쇄 준비 실패: ' + e.message); }
+}
+async function saveCurrentFlat() {
+  const item = LB_LIST[LB_IDX]; if (!item) return;
+  try {
+    await loadShared();
+    const c = await flattenPage(item.id, item.page);
+    const blob = await canvasBlob(c);
+    const name = `${(item.title || 'price').replace(/[^\w가-힣]+/g, '_')}_p${String(item.page).padStart(3, '0')}.png`;
+    const file = new File([blob], name, { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    showToast('💾 새 가격 사진 저장됨');
+  } catch (e) { alert('저장 실패: ' + e.message); }
+}
+
 async function printBag() {
   if (BAG.length === 0) { alert('인쇄할 페이지가 없습니다. 먼저 페이지를 선택하세요.'); return; }
   await loadShared();   // 다른 매니저가 방금 고친 가격까지 받아서 인쇄
@@ -1200,9 +1259,18 @@ async function printBag() {
   // fontSize is stored as a fraction of cell width — `em`-relative or `vw`
   // wouldn't work cleanly inside a flex layout, so we use the "cqw" container-
   // query unit (1cqw = 1% of container width). All evergreen browsers support it.
+  // 가격 고친 페이지는 새 가격을 새겨 넣은 사진으로 인쇄
+  const FLAT = {};
+  for (const it of BAG) {
+    const k = ovKey(it.id, it.page);
+    if ((OVERLAYS[k] || []).length) {
+      try { FLAT[k] = (await flattenPage(it.id, it.page)).toDataURL('image/png'); } catch (e) {}
+    }
+  }
   function cellHtml(it) {
     const num = String(it.page).padStart(3, '0');
     const k = ovKey(it.id, it.page);
+    if (FLAT[k]) return `<div class="cell"><img src="${FLAT[k]}"></div>`;
     const list = OVERLAYS[k] || [];
     const ovHtml = list.map(ov => {
       const frac = ov.fontSize || 0.10;

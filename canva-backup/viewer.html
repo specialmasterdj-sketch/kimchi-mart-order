@@ -326,7 +326,20 @@ body.pick-mode .page-card .star { display: none; }
   .lb .nav { width: 40px; height: 40px; top: auto; bottom: 10px; transform: none; }
   .lb .info { bottom: 12px; font-size: .78em; max-width: 64vw; }
   .lb-stage, .lb-stage img { max-height: calc(100vh - 220px); }
-}</style>
+}
+/* 가격 입력창 — 브라우저 prompt() 대신 (아이패드·앱 안 브라우저에서 prompt 가 안 뜸) */
+#priceDlg{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:100000}
+#priceDlg.show{display:flex}
+#priceDlg .box{background:#fff;color:#111;border-radius:14px;padding:18px;width:min(92vw,340px);box-shadow:0 10px 40px rgba(0,0,0,.4);font-family:inherit}
+#priceDlg .box b{display:block;margin-bottom:10px;font-size:1.05em}
+#priceDlg input{width:100%;box-sizing:border-box;font-size:1.6em;padding:10px;border:2px solid #0369a1;border-radius:10px;text-align:center}
+#priceDlg .row{display:flex;gap:8px;margin-top:12px}
+#priceDlg .row button{flex:1;padding:12px;font-size:1.05em;border:0;border-radius:10px;cursor:pointer}
+#priceDlg .ok{background:#16a34a;color:#fff;font-weight:700}
+#priceDlg .no{background:#e5e7eb;color:#111}
+#saveToast{position:fixed;left:50%;bottom:70px;transform:translateX(-50%);background:#16a34a;color:#fff;padding:10px 18px;border-radius:999px;font-weight:700;z-index:100001;display:none}
+#saveToast.err{background:#dc2626}
+</style>
 </head>
 <body>
 <header>
@@ -712,6 +725,7 @@ function openLb(designId, pageNum) {
   LB_IDX = pageNum - 1;
   document.getElementById('lb').classList.add('show');
   showLb();
+  loadShared();   // 열 때마다 최신 가격 받아오기 (다른 기기에서 고친 것)
   document.body.style.overflow = 'hidden';   // prevent background scrolling
 }
 function showLb() {
@@ -865,7 +879,9 @@ async function pushPage(id, page) {
     if (!r.ok) throw new Error(r.status);
     if (body) SHARED_META[k] = { by: body.by, at: body.at }; else delete SHARED_META[k];
     markEditedCards(); updateLbInfo();
+    showToast('✅ 저장됨 — 모든 지점에 반영');
   } catch (e) {
+    showToast('⚠️ 저장 실패 (' + e.message + ')', true);
     alert('⚠️ 저장 실패 — 인터넷·로그인 확인 후 다시 해 주세요. (' + e.message + ')');
   }
 }
@@ -884,9 +900,30 @@ function fmtPrice(v) {
   return v;
 }
 function askPrice(cur) {
-  const v = prompt('새 가격을 입력하세요 (예: 5.99 → $5.99, 2/$5)', cur || '');
-  if (v === null) return null;
-  return fmtPrice(v) || null;
+  return new Promise(resolve => {
+    const dlg = document.getElementById('priceDlg');
+    const inp = document.getElementById('priceDlgIn');
+    const ok = document.getElementById('priceDlgOk');
+    const no = document.getElementById('priceDlgNo');
+    inp.value = cur || '';
+    dlg.classList.add('show');
+    setTimeout(() => { inp.focus(); inp.select(); }, 50);
+    function done(v) {
+      dlg.classList.remove('show');
+      ok.onclick = no.onclick = inp.onkeydown = null;
+      resolve(v === null ? null : (fmtPrice(v) || null));
+    }
+    ok.onclick = () => done(inp.value);
+    no.onclick = () => done(null);
+    inp.onkeydown = e => { if (e.key === 'Enter') done(inp.value); else if (e.key === 'Escape') done(null); };
+  });
+}
+let __toastT = null;
+function showToast(msg, isErr) {
+  const t = document.getElementById('saveToast');
+  if (!t) return;
+  t.textContent = msg; t.classList.toggle('err', !!isErr); t.style.display = 'block';
+  clearTimeout(__toastT); __toastT = setTimeout(() => { t.style.display = 'none'; }, isErr ? 5000 : 1800);
 }
 function updateLbInfo() {
   const item = LB_LIST[LB_IDX];
@@ -960,8 +997,7 @@ function addOverlayNode(stage, ov) {
     if (!dragging) return;
     dragging = false;
     if (moved) { saveOverlays(); return; }
-    const v = askPrice(ov.text);
-    if (v) { ov.text = v; t.textContent = v; saveOverlays(); }
+    askPrice(ov.text).then(v => { if (v) { ov.text = v; t.textContent = v; saveOverlays(); } });
   });
   el.addEventListener('click', e => e.stopPropagation());
   stage.appendChild(el);
@@ -985,10 +1021,11 @@ function toggleEdit(forceOff) {
 }
 
 // 편집 중 사진(틀린 가격 자리)을 누르면 → 새 가격 입력 → 그 자리에 박스
-function placeOverlayAt(fx, fy) {
+async function placeOverlayAt(fx, fy) {
   const item = LB_LIST[LB_IDX];
   if (!item || !ME.canEdit) return;
-  const v = askPrice('');
+  const v = await askPrice('');
+  if (LB_LIST[LB_IDX] !== item) return;   // 입력 중 다른 페이지로 넘어갔으면 취소
   if (!v) return;
   const k = ovKey(item.id, item.page);
   OVERLAYS[k] = OVERLAYS[k] || [];
@@ -999,8 +1036,9 @@ function placeOverlayAt(fx, fy) {
   node.classList.add('editing');
   // 누른 곳이 박스 가운데 오도록
   const r = stage.getBoundingClientRect();
-  ov.x = Math.max(0, Math.min(.95, fx - node.offsetWidth / 2 / r.width));
-  ov.y = Math.max(0, Math.min(.95, fy - node.offsetHeight / 2 / r.height));
+  const nx = fx - node.offsetWidth / 2 / r.width, ny = fy - node.offsetHeight / 2 / r.height;
+  ov.x = Math.max(0, Math.min(.95, isFinite(nx) ? nx : fx));
+  ov.y = Math.max(0, Math.min(.95, isFinite(ny) ? ny : fy));
   node.style.left = (ov.x * 100) + '%'; node.style.top = (ov.y * 100) + '%';
   saveOverlays();
 }
@@ -1011,15 +1049,15 @@ document.getElementById('lbStage').addEventListener('click', e => {
   placeOverlayAt((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
 });
 
-function addOverlay() {
+async function addOverlay() {
   const item = LB_LIST[LB_IDX];
   if (!item) return;
   const k = ovKey(item.id, item.page);
-  OVERLAYS[k] = OVERLAYS[k] || [];
   // Default: 12% of stage width (matches typical large price text in price tags).
   // Placed at center so the user just drags onto the old price.
-  const v = askPrice('');
-  if (!v) return;
+  const v = await askPrice('');
+  if (!v || LB_LIST[LB_IDX] !== item) return;
+  OVERLAYS[k] = OVERLAYS[k] || [];
   const ov = { x: 0.35, y: 0.40, text: v, fontSize: 0.12 };
   OVERLAYS[k].push(ov);
   saveOverlays();
@@ -1133,8 +1171,9 @@ document.getElementById('pickToggle').addEventListener('click', () => {
 });
 
 // === Print ===
-function printBag() {
+async function printBag() {
   if (BAG.length === 0) { alert('인쇄할 페이지가 없습니다. 먼저 페이지를 선택하세요.'); return; }
+  await loadShared();   // 다른 매니저가 방금 고친 가격까지 받아서 인쇄
   const layout = parseInt(document.getElementById('layoutSel').value, 10) || 1;
   const area = document.getElementById('print-area');
   area.className = 'layout-' + layout;
@@ -1180,5 +1219,11 @@ function escHtml(s){return String(s||'').replace(/[&<>"']/g, c => ({'&':'&amp;',
 
 load();
 </script>
+<div id="priceDlg"><div class="box">
+  <b id="priceDlgTitle">새 가격 입력 (예: 5.99 → $5.99, 2/$5)</b>
+  <input id="priceDlgIn" type="text" inputmode="decimal" autocomplete="off">
+  <div class="row"><button class="no" id="priceDlgNo">취소</button><button class="ok" id="priceDlgOk">✅ 저장</button></div>
+</div></div>
+<div id="saveToast"></div>
 </body>
 </html>

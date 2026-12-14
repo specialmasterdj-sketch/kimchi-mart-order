@@ -1,4 +1,4 @@
-const CACHE_NAME = 'km-order-v226';   // 🔢 해태 품번↔바코드: 카탈로그로 채움·교정, 틀린 32종 비움 (2026-12-14)
+const CACHE_NAME = 'km-order-v227';   // 🔢 해태 바코드: POS 벤더품번으로 53종 채움·22종 교체 (2026-12-14)
 // 이미지 전용 캐시. v2 = 이전 버전(v1)이 외부 Wismettac 이미지를 no-cors 로
 // 가로채 캐시했던 깨진 opaque/error 응답을 전부 폐기하기 위해 이름을 올림.
 const IMG_CACHE = 'km-order-img-v2';

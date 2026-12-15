@@ -100,8 +100,10 @@
   #tePhm.show{display:flex}
   #tePhm button{border:0;border-radius:8px;padding:9px 12px;font:800 14px system-ui;cursor:pointer;background:#8b3dff;color:#fff}
   #tePhm button[data-a=undo]{background:#e5e7eb;color:#111}
-  #teInl input{position:absolute;inset:0;width:100%;height:100%;box-sizing:border-box;border:0;margin:0;padding:0;background:transparent;color:transparent;caret-color:#8b3dff;font-weight:800;font-family:Arial,Helvetica,sans-serif;text-align:center;outline:none}
-  #teInl input::selection{background:rgba(139,61,255,.28);color:transparent}
+  #teInlIn{position:absolute;inset:0;box-sizing:border-box;margin:0;padding:0 2px;background:transparent;color:transparent;caret-color:#8b3dff;font-weight:800;font-family:Arial,Helvetica,sans-serif;text-align:center;outline:none;white-space:pre-wrap;word-break:normal;overflow-wrap:break-word;line-height:1.08;display:flex;flex-direction:column;justify-content:center;cursor:text;-webkit-user-select:text;user-select:text}
+  #teInl.txt #teInlIn{background:#fff;color:#111}
+  #teInlIn::selection,#teInlIn *::selection{background:rgba(139,61,255,.3)}
+  #teInl .te-read{position:absolute;left:0;bottom:calc(100% + 4px);background:#8b3dff;color:#fff;font:700 12px system-ui;padding:2px 8px;border-radius:6px;white-space:nowrap}
   #teInl #teInlUndo{position:absolute;right:-14px;top:-14px;width:26px;height:26px;border:0;border-radius:50%;background:#fff;color:#444;font:700 15px system-ui;box-shadow:0 1px 5px rgba(0,0,0,.35);cursor:pointer;padding:0;line-height:26px}
   .tbadge{position:absolute;left:4px;bottom:22px;background:#16a34a;color:#fff;font:800 11px system-ui;border-radius:6px;padding:2px 5px;z-index:2}
   `;
@@ -504,6 +506,70 @@
     return src;
   }
 
+  // ---------- 김치 로고 절반 크기 (사장님 12/15) ----------
+  // 칸 왼쪽 위의 색 있는 로고 글자 띠를 찾아 지우고, 같은 왼쪽 위 자리에 절반 크기로 다시 그림 (가운데 큰 간판 로고는 건드리지 않음)
+  const LOGO_SCALE = 0.5;
+  const satOf = (d, q) => Math.max(d[q], d[q + 1], d[q + 2]) - Math.min(d[q], d[q + 1], d[q + 2]);
+  // 페이지 전체에서 김치 로고 찾기: 초록 글자 띠 + 오른쪽 끝 빨간 고추, 가로로 긴 모양
+  function findLogos(P) {
+    if (P.logoList) return P.logoList;
+    const { W, H, data: d } = P, S = 2, gw = Math.floor(W / S), gh = Math.floor(H / S);
+    const m = new Uint8Array(gw * gh);
+    for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) { const q = ((j * S) * W + i * S) * 4; if (satOf(d, q) > 70) m[j * gw + i] = 1; }
+    const gap = Math.round(W * 0.012 / S);   // 글자 사이 틈 메우기
+    const md = new Uint8Array(m);
+    for (let j = 0; j < gh; j++) { let last = -1e9; for (let i = 0; i < gw; i++) if (m[j * gw + i]) { if (i - last > 1 && i - last <= gap) for (let k = last + 1; k < i; k++) md[j * gw + k] = 1; last = i; } }
+    const seen = new Uint8Array(gw * gh), out = [];
+    for (let s0 = 0; s0 < gw * gh; s0++) {
+      if (!md[s0] || seen[s0]) continue;
+      let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1; const st = [s0]; seen[s0] = 1;
+      while (st.length) {
+        const v = st.pop(), i = v % gw, j = (v / gw) | 0;
+        if (i < x0) x0 = i; if (i > x1) x1 = i; if (j < y0) y0 = j; if (j > y1) y1 = j;
+        for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
+          const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= gw || jj >= gh) continue;
+          const w = jj * gw + ii; if (md[w] && !seen[w]) { seen[w] = 1; st.push(w); }
+        }
+      }
+      const bx = x0 * S, by = y0 * S, bw = (x1 - x0 + 1) * S, bh = (y1 - y0 + 1) * S;
+      if (bh < H * 0.018 || bh > H * 0.06 || bw < bh * 2.3 || bw > bh * 4.3) continue;
+      let sat = 0, green = 0, redR = 0;
+      for (let y = by; y < by + bh; y += 2) for (let x = bx; x < bx + bw; x += 2) {
+        const q = (y * W + x) * 4; if (satOf(d, q) <= 70) continue; sat++;
+        const r = d[q], g = d[q + 1], b = d[q + 2];
+        if (g > r && g > b) green++; else if (r > g + 60 && r > b + 60 && x > bx + bw * 0.78) redR++;
+      }
+      const pd = Math.round(bh * 0.15);   // 고추 끝·글자 가장자리까지
+      if (sat && green / sat > 0.55 && redR / sat > 0.02) {
+        const box = [Math.max(0, bx - pd), Math.max(0, by - pd), Math.min(W - bx + pd, bw + pd * 2), Math.min(H - by + pd, bh + pd * 2)];
+        box.core = [bx - 2, by - 2, bw + 4, bh + 4]; out.push(box);
+      }
+    }
+    return (P.logoList = out);
+  }
+  const hits = (b, c) => b[0] < c[0] + c[2] && c[0] < b[0] + b[2] && b[1] < c[1] + c[3] && c[1] < b[1] + b[3];
+  function logoBox(P, c) { return findLogos(P).find(b => hits(b, c)) || null; }
+  function shrinkLogo(g, P, c, ox = 0, oy = 0) { for (const b of findLogos(P)) if (hits(b, c)) shrinkBox(g, b, ox, oy); }
+  function shrinkBox(g, b, ox = 0, oy = 0) {   // ox,oy = 이 캔버스가 페이지에서 시작하는 자리 (가격표 한 장 캔버스용)
+    const [x, y, w, h] = b, src = g.getImageData(x - ox, y - oy, w, h), d = src.data;
+    const lg = new ImageData(w, h), ld = lg.data;
+    const mask = new Uint8Array(w * h);
+    const cr = b.core || b;
+    for (let i = 0, j = 0; i < d.length; i += 4, j++) {
+      const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      const px = x + j % w, py = y + ((j / w) | 0);
+      const inCore = px >= cr[0] && px < cr[0] + cr[2] && py >= cr[1] && py < cr[1] + cr[3];
+      const s2 = Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]);
+      if (lum < 245 && (inCore || (s2 > 40 && (d[i] > d[i + 2] + 30 || d[i + 1] > d[i + 2] + 30)))) {   /* 둘레는 로고 색(빨강·초록)만 */ mask[j] = 1; ld[i] = d[i]; ld[i + 1] = d[i + 1]; ld[i + 2] = d[i + 2]; ld[i + 3] = Math.min(255, Math.round((255 - lum) * 2.2)); }
+    }
+    for (let j = 0; j < mask.length; j++) if (mask[j]) { const i = j * 4; d[i] = d[i + 1] = d[i + 2] = 255; }
+    g.putImageData(src, x - ox, y - oy);
+    const t = document.createElement('canvas'); t.width = w; t.height = h; t.getContext('2d').putImageData(lg, 0, 0);
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(t, x - ox, y - oy, w * LOGO_SCALE, h * LOGO_SCALE);
+  }
+  function shrinkLogos(g, P) { for (const b of findLogos(P)) shrinkBox(g, b); }
+
   // ---------- 저장 데이터 ----------
   const keyOf = (id, page, c) => `${id}~${page}~${c[0]}~${c[1]}`;
   function eff(key) {
@@ -562,6 +628,7 @@
     const c = document.createElement('canvas'); c.width = P.W; c.height = P.H;
     const g = c.getContext('2d');
     g.fillStyle = '#fff'; g.fillRect(0, 0, P.W, P.H); g.drawImage(P.im, 0, 0);
+    shrinkLogos(g, P);
     let recs = recsForPage(id, page);
     if (preview) { const pk = keyOf(id, page, preview.c); recs = recs.filter(r => r.key !== pk); recs.push(preview); }
     await ensurePhotos(recs);
@@ -569,6 +636,7 @@
       const [x, y, w, h] = rec.c;
       g.fillStyle = '#fff'; g.fillRect(x, y, w, h);
       g.drawImage(P.im, x, y, w, h, x, y, w, h);   // 그 칸은 깨끗한 원본에서 다시 (옛 박스 지움)
+      shrinkLogo(g, P, rec.c);
       paintRec(g, rec);
     }
     return { c, P };
@@ -579,6 +647,7 @@
     const g = c.getContext('2d');
     g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
     g.drawImage(P.im, x, y, w, h, 0, 0, w, h);
+    shrinkLogo(g, P, rec.c, x, y);
     g.translate(-x, -y); paintRec(g, rec);
     return c;
   }
@@ -589,7 +658,7 @@
     const item = LB_LIST[LB_IDX]; if (!item) return;
     const seq = ++LB_SEQ;
     const img = document.getElementById('lbImg');
-    const has = preview || recsForPage(item.id, item.page).length;
+    const has = true;   // 로고 줄이기 때문에 항상 합친 사진
     if (!has) { const num = String(item.page).padStart(3, '0'); const src = `designs/${item.id}/p${num}.webp`; if (!img.src.endsWith(src)) img.src = src; return; }
     try {
       const { c } = await composite(item.id, item.page, preview);
@@ -611,7 +680,7 @@
     if (INL) commitInline();
     if (ME.canEdit) {
       const inp = document.getElementById('teInlIn'), sr = stage.getBoundingClientRect();
-      inp.value = ''; TYPED = false;
+      inp.value = ''; TYPED = false; CLICK = { x: e.clientX, y: e.clientY }; inl.classList.remove('txt');
       Object.assign(inl.style, { left: (e.clientX - sr.left - 40) + 'px', top: (e.clientY - sr.top - 15) + 'px', width: '80px', height: '30px' });
       inl.classList.add('show', 'blank'); inp.focus();
     }
@@ -631,12 +700,84 @@
   const DET = {};
   const inl = document.createElement('div');
   inl.id = 'teInl';
-  inl.innerHTML = '<input id="teInlIn" autocomplete="off" spellcheck="false"><button id="teInlUndo" title="원래 글자로">↺</button><div id="teInlBar"><button id="teInlCopy">📋 이 가격표 복사</button></div>';
+  inl.innerHTML = '<div id="teInlIn" contenteditable="true" spellcheck="false" autocapitalize="characters"></div><button id="teInlUndo" title="원래 글자로">↺</button><div id="teInlBar"><button id="teInlCopy">📋 이 가격표 복사</button></div>';
   document.getElementById('lbStage').appendChild(inl);
+  // 글자칸 = 진짜 글자 편집기 (누른 자리에 커서, 마우스로 끌어 고르기, 화살표·지우기 그대로)
+  const EDI = document.getElementById('teInlIn');
+  Object.defineProperty(EDI, 'value', {
+    get() { return this.innerText.replace(/\u00a0/g, ' ').replace(/\s*\n\s*/g, ' ').replace(/ +/g, ' ').trim(); },
+    set(v) { this.textContent = v; }
+  });
+  EDI.select = function () { const r = document.createRange(); r.selectNodeContents(this); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); };
+  EDI.addEventListener('paste', e => {   // 붙여넣기는 글자만
+    if (!INL) return;
+    e.preventDefault(); e.stopPropagation();
+    document.execCommand('insertText', false, (e.clipboardData.getData('text/plain') || '').replace(/\s+/g, ' '));
+  });
+  function caretAt(x, y) {   // 화면의 (x,y) 자리에 커서 놓기
+    let node = null, off = 0;
+    if (document.caretPositionFromPoint) { const cp = document.caretPositionFromPoint(x, y); if (cp) { node = cp.offsetNode; off = cp.offset; } }
+    else if (document.caretRangeFromPoint) { const cr = document.caretRangeFromPoint(x, y); if (cr) { node = cr.startContainer; off = cr.startOffset; } }
+    const sl = getSelection(), r = document.createRange();
+    if (node && EDI.contains(node) && node !== EDI) { r.setStart(node, off); r.collapse(true); }
+    else { r.selectNodeContents(EDI); r.collapse(false); }
+    sl.removeAllRanges(); sl.addRange(r);
+  }
+  // ---------- 사진 속 원래 글자 읽기 (처음 한 번 글자읽기 도구를 불러옴) ----------
+  let OCR_W = null;
+  function ocrWorker() {
+    if (OCR_W) return OCR_W;
+    return (OCR_W = new Promise((ok, no) => {
+      const go = () => window.Tesseract.createWorker('eng').then(async w => { await w.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: '1' }); ok(w); }, no);
+      if (window.Tesseract) return go();
+      const sc = document.createElement('script');
+      sc.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+      sc.onload = go; sc.onerror = () => { OCR_W = null; no(new Error('ocr load')); };
+      document.head.appendChild(sc);
+    }));
+  }
+  const OCR_CACHE = {}; let RAW_OCR = '';
+  async function readText(P, box, which, sup) {
+    const ck = P.id + '|' + box.join(',');
+    if (ck in OCR_CACHE) return OCR_CACHE[ck];
+    const [x, y, w, h] = box, pd = Math.round(Math.max(4, h * 0.08));
+    const k = Math.max(0.12, Math.min(4, 70 / Math.max(1, which === 'price' ? h : (h / Math.max(1, Math.round(h / ((box.tl || h) * 1.25)))))));
+    const X = Math.max(0, x - pd), Y = Math.max(0, y - pd), W = Math.min(P.W - X, w + pd * 2), H = Math.min(P.H - Y, h + pd * 2);
+    const cv = document.createElement('canvas'); cv.width = Math.round(W * k); cv.height = Math.round(H * k);
+    const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+    // 검정·빨강 글자만 남기고 흰 바탕 (사진·색 무늬 지움)
+    const t = document.createElement('canvas'); t.width = W; t.height = H; const tg = t.getContext('2d');
+    const id = tg.createImageData(W, H), dd = id.data;
+    for (let yy = 0; yy < H; yy++) for (let xx = 0; xx < W; xx++) {
+      const j = (Y + yy) * P.W + X + xx, i = (yy * W + xx) * 4, on = P.ink[j];
+      dd[i] = dd[i + 1] = dd[i + 2] = on ? 0 : 255; dd[i + 3] = 255;
+    }
+    tg.putImageData(id, 0, 0);
+    g.imageSmoothingQuality = 'high'; g.drawImage(t, 0, 0, cv.width, cv.height);
+    let txt = '';
+    try {
+      const w = await ocrWorker();
+      const r = await w.recognize(cv);
+      RAW_OCR = r.data.text;
+      txt = (r.data.text || '').replace(/[|_~`]/g, '').replace(/\s+/g, ' ').trim();
+      if (which === 'price') {
+        txt = txt.replace(/[Ss](?=\d)/g, '$').replace(/[Oo](?=\d|$)/g, '0').replace(/\s+/g, ' ');
+        const m = txt.match(/\d+\s*\/\s*\$\s*\d+(?:\.\d{2})?/) || txt.match(/\$\s*\d+(?:\.\d{2})?(?:\s*\/\s*[A-Za-z]{1,3})?/) || txt.match(/\d+\.\d{2}(?:\s*\/\s*[A-Za-z]{1,3})?/);
+        txt = m ? m[0].replace(/\s+/g, '') : '';
+        if (sup && /^\$?\d{3,}$/.test(txt)) txt = txt.replace(/(\d\d)$/, '.$1');
+      } else {
+        const up = (txt.match(/[A-Z]/g) || []).length, lo = (txt.match(/[a-z]/g) || []).length;
+        if (up > lo * 4) txt = txt.replace(/l/g, 'I').replace(/(\d)0Z\b/g, '$1OZ').replace(/(\d)02\b/g, '$1OZ');
+        txt = txt.replace(/\bWAS(?=\$?\d)/g, 'WAS ');
+        if (txt.replace(/[^A-Za-z0-9]/g, '').length < 2) txt = '';
+      }
+    } catch (e) { glog('ocrFail', { msg: String(e && e.message) }); }
+    return (OCR_CACHE[ck] = txt);
+  }
   inl.addEventListener('keydown', e => e.stopPropagation());
   inl.addEventListener('click', e => e.stopPropagation());
   const fmtP = v => { v = fmtPrice(v); return /^\d/.test(v) && !/^\d+\s*\/\s*\$/.test(v) ? '$' + v : v; };   // 3.49/LB → $3.49/LB (2/$5 는 그대로)
-  let INL = null, TYPED = false;   // { key, which, rec, P }
+  let INL = null, TYPED = false, CLICK = null;   // { key, which, rec, P }
   const near = (b, px, py, m) => b && px >= b[0] - m && px <= b[0] + b[2] + m && py >= b[1] - m && py <= b[1] + b[3] + m;
   // 정교하게 안 눌러도 됨: 글자 근처 빈자리 어디든 → 가까운 쪽(제목/가격). 사진 위는 안 잡음
   // 칸 안의 사진 덩어리 찾기 (가격·제목 글자 밖의 색 있는 큰 덩어리) → 그 사각형 안은 안 잡음
@@ -785,6 +926,7 @@
     const P = await pageData(item.id, item.page);
     const px = Math.round(fx * P.W), py = Math.round(fy * P.H);
     const c = cellAt(P, px, py);
+    if (c[3] > P.H * 0.9 && c[2] < P.W * 0.9) { inl.classList.remove('show'); return; }   // 칸 사이 점선 위 → 아무 것도 안 함
     const key = keyOf(item.id, item.page, c);
     const det = DET[key] || (DET[key] = Object.assign({ d: item.id, p: item.page, c }, detect(P, c)));
     const cur = eff(key);
@@ -805,27 +947,64 @@
       if (big) { rec.pb = [b.x, b.y, b.w, b.h]; rec.pc = inkColor(P, b); which = 'price'; }
       else { rec.tb = [b.x, b.y, b.w, b.h]; rec.tl = b.h; which = 'title'; }
     }
-    INL = { key, which, rec, P, item };
+    const me = INL = { key, which, rec, P, item, orig: null };
     const box = which === 'price' ? rec.pb : rec.tb;
-    placeInline(box, P);
     const inp = document.getElementById('teInlIn');
-    if (!TYPED) inp.value = (which === 'price' ? rec.price : rec.title) || '';
-    else inp.dispatchEvent(new Event('input'));
-    inp.placeholder = '';
     inp.inputMode = which === 'price' ? 'decimal' : 'text';
-    inl.classList.add('show'); inl.classList.toggle('blank', !inp.value); hov.style.display = 'none';
-    if (!TYPED) { inp.focus(); inp.select(); }
+    hov.style.display = 'none';
+    const saved = (which === 'price' ? rec.price : rec.title) || '';
+    const show = (text) => {   // 글자 넣고 → 누른 자리에 커서
+      if (INL !== me || TYPED) return;
+      inp.value = text;
+      placeInline(box, P, which, rec, !!text);
+      inl.classList.add('show'); inl.classList.toggle('blank', !text); inl.classList.toggle('txt', !!text);
+      inp.focus();
+      if (CLICK) caretAt(CLICK.x, CLICK.y); else inp.select();
+    };
+    if (TYPED) { placeInline(box, P, which, rec, true); inl.classList.add('show', 'txt'); inl.classList.remove('blank'); inp.dispatchEvent(new Event('input')); }
+    else if (saved) show(saved);
+    else {
+      placeInline(box, P, which, rec, false);
+      inl.classList.add('show'); inl.classList.remove('txt');
+      inp.focus(); inp.textContent = '';
+      const tag = document.createElement('div'); tag.className = 'te-read'; tag.textContent = '🔎 글자 읽는 중… (바로 적어도 됩니다)'; inl.appendChild(tag);
+      const b2 = box.slice(); b2.tl = rec.tl;
+      readText(P, b2, which, rec.sup).then(t => { tag.remove(); if (INL === me) { me.orig = t; if (!TYPED) show(t); } });
+    }
     glog('inlOpen', { which });
   }
-  function placeInline(box, P) {   // 캔바처럼: 글자 둘레에 얇은 선택선만, 입력은 사진 위 글자에서 바로
+  function placeInline(box, P, which, rec, wide) {   // 글자 자리 그대로, 같은 글씨 크기로 보이는 편집기
     const img = document.getElementById('lbImg'), st = document.getElementById('lbStage');
     const ir = img.getBoundingClientRect(), sr = st.getBoundingClientRect();
     const sx = ir.width / P.W, sy = ir.height / P.H, pd = 4;
-    const w = box[2] * sx + pd * 2, h = box[3] * sy + pd * 2;
-    inl.style.left = (ir.left - sr.left + box[0] * sx - pd) + 'px';
-    inl.style.top = (ir.top - sr.top + box[1] * sy - pd) + 'px';
-    inl.style.width = w + 'px'; inl.style.height = h + 'px';
-    document.getElementById('teInlIn').style.fontSize = Math.max(12, Math.round(box[3] * sy * 0.9)) + 'px';
+    let [bx, by, bw, bh] = box;
+    if (wide && rec && rec.c) {   // 적으면 사진과 같은 폭으로 줄바꿈 (칸 안쪽 폭까지)
+      const [cx, , cw, ch] = rec.c, ins = Math.round(Math.min(cw, ch) * 0.03), colL = cx + ins, colR = cx + cw - ins;
+      const ctr = bx + bw / 2, half = Math.min(ctr - colL, colR - ctr), mw = Math.max(bw, half * 2);
+      if (which === 'title') { bx = ctr - mw / 2; bw = mw; }
+      else { const pw = Math.min(mw, bw * 1.12); bx = ctr - pw / 2; bw = pw; }
+    }
+    const w = bw * sx + pd * 2, h = bh * sy + pd * 2;
+    inl.style.left = (ir.left - sr.left + bx * sx - pd) + 'px';
+    inl.style.top = (ir.top - sr.top + by * sy - pd) + 'px';
+    inl.style.width = w + 'px'; inl.style.minHeight = h + 'px'; inl.style.height = 'auto';
+    const fs = which === 'price' ? box[3] / 0.72 : (which === 'title' && rec && rec.tl ? rec.tl / 0.74 : box[3] * 0.9);
+    const ed = document.getElementById('teInlIn');
+    ed.style.fontSize = Math.max(11, fs * sy) + 'px';
+    ed.style.position = 'relative'; ed.style.minHeight = h + 'px'; ed.style.color = '';
+    ed.style.color = which === 'price' && rec && rec.pc === '#d71920' ? '#d71920' : '';
+    ed.style.whiteSpace = which === 'price' ? 'nowrap' : '';
+    ED_FIT = which === 'price' ? { base: Math.max(11, fs * sy), maxW: bw * sx } : null;
+    fitEd();
+  }
+  let ED_FIT = null; const MCV = document.createElement('canvas').getContext('2d');
+  function fitEd() {   // 가격은 한 줄 — 길어지면 글씨를 줄여 칸에 맞춤 (사진에 새겨질 때와 같게)
+    if (!ED_FIT) return;
+    const ed = document.getElementById('teInlIn'); let f = ED_FIT.base;
+    MCV.font = `800 ${f}px Arial, Helvetica, sans-serif`;
+    const tw = MCV.measureText(ed.value || '$0.00').width + 6;
+    if (tw > ED_FIT.maxW) f *= ED_FIT.maxW / tw;
+    ed.style.fontSize = f + 'px';
   }
   // 마우스만 대면: 글자 위에 얇은 선이 미리 보임 (캔바와 같음)
   const hov = document.createElement('div'); hov.id = 'teHov';
@@ -863,7 +1042,9 @@
   let LIVE_T = null;
   document.getElementById('teInlIn').addEventListener('input', () => {   // 적는 동안 사진에도 바로 보이게
     TYPED = true;
+    fitEd();
     if (!INL) return;
+    if (!inl.classList.contains('txt')) { inl.classList.add('txt'); inl.querySelectorAll('.te-read').forEach(x => x.remove()); }
     const v = document.getElementById('teInlIn').value;
     inl.classList.remove('blank');
     if (INL.which === 'price') INL.rec.price = fmtP(v); else INL.rec.title = v.trim();
@@ -878,9 +1059,11 @@
   function cancelInline() { INL = null; inl.classList.remove('show'); refreshLb(); }
   async function commitInline() {
     if (!INL) return;
-    const { key, which, rec, item } = INL;
-    INL = null; inl.classList.remove('show');
-    const v = document.getElementById('teInlIn').value;
+    const { key, which, rec, item, orig } = INL;
+    INL = null; inl.classList.remove('show', 'txt'); inl.querySelectorAll('.te-read').forEach(x => x.remove());
+    let v = document.getElementById('teInlIn').value;
+    const sv = (which === 'price' ? (TE[TBR] || {})[key]?.price : (TE[TBR] || {})[key]?.title) || '';
+    if (orig && !sv && v.replace(/\s/g, '').toUpperCase() === orig.replace(/\s/g, '').toUpperCase()) v = '';   // 읽기만 하고 안 고침 → 원래 그대로
     if (which === 'price') rec.price = fmtP(v); else rec.title = v.trim();
     const br = TBR;
     const body = (rec.price || rec.title || rec.img) ? { d: item.id, p: item.page, c: rec.c, pb: rec.pb || null, tb: rec.tb || null, tl: rec.tl || null,
@@ -1372,7 +1555,8 @@
   // 갤러리 목록 작은 사진에도 '🏷️ N' 표시
   const _mark = markEditedCards;
   markEditedCards = function () { _mark(); badgeThumbs(); };
-  window.__te = { zoneAt, photoRects, photoAt, setPhoto, ensurePhotos, PIMG, cellAt, detect, grow, trim, textLike, pageData, composite, tagCanvas, eff, get TE() { return TE; }, loadTE, recsForPage };
+  window.flattenPage = async (id, page) => (await composite(id, page)).c;   // 예전 인쇄도 로고 줄인 사진으로
+  window.__te = { tagCanvas, get RAW_OCR() { return RAW_OCR; }, readText, ocrWorker, DET, logoBox, findLogos, shrinkLogo, zoneAt, photoRects, photoAt, setPhoto, ensurePhotos, PIMG, cellAt, detect, grow, trim, textLike, pageData, composite, tagCanvas, eff, get TE() { return TE; }, loadTE, recsForPage };
   (async () => {
     await loadTE(true);
     for (let i = 0; i < 60 && !ME.uid; i++) await new Promise(r => setTimeout(r, 150));

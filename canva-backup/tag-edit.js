@@ -68,6 +68,19 @@
   #teInl{position:absolute;z-index:20;display:none;border:2px solid #8b3dff;border-radius:3px;box-shadow:0 0 0 1px rgba(255,255,255,.8)}
   #teInl.show{display:block}
   #teInl.blank{background:rgba(139,61,255,.18)}
+  #teInlBar{position:absolute;left:50%;top:calc(100% + 10px);transform:translateX(-50%);display:flex;gap:4px;background:#fff;border-radius:8px;box-shadow:0 2px 10px rgba(0,0,0,.3);padding:4px;white-space:nowrap}
+  #teInlBar button{border:0;background:#f1f5f9;border-radius:6px;padding:7px 10px;font:700 13px system-ui;cursor:pointer;color:#111}
+  #teInlBar button:hover{background:#ede9fe}
+  #teCtx{position:fixed;z-index:3000;display:none;background:#fff;border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.3);padding:6px;min-width:230px}
+  #teCtx button{display:block;width:100%;text-align:left;border:0;background:none;padding:9px 12px;font:600 14px system-ui;border-radius:6px;cursor:pointer;color:#111}
+  #teCtx button:hover{background:#f1f5f9}
+  #teSFab{position:fixed;left:14px;bottom:66px;z-index:900;background:#7c3aed;color:#fff;border:0;border-radius:999px;padding:12px 18px;font:800 15px system-ui;box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer}
+  .te-sheet-wrap{background:#e2e8f0;padding:14px;border-radius:10px;max-height:62vh;overflow:auto}
+  .te-pg{position:relative;background:#fff;margin:0 auto 14px;box-shadow:0 2px 10px rgba(0,0,0,.2)}
+  .te-pg .it{position:absolute;outline:1px dashed #94a3b8}
+  .te-pg .it img{width:100%;height:100%;display:block}
+  .te-pg .it .rm{position:absolute;right:-9px;top:-9px;width:22px;height:22px;border-radius:50%;border:0;background:#ef4444;color:#fff;font:700 13px system-ui;cursor:pointer;line-height:22px;padding:0}
+  .te-pg .it .dup{position:absolute;right:16px;top:-9px;width:22px;height:22px;border-radius:50%;border:0;background:#7c3aed;color:#fff;font:700 14px system-ui;cursor:pointer;line-height:22px;padding:0}
   #teHov{position:absolute;z-index:19;display:none;border:1.5px solid #8b3dff;border-radius:3px;pointer-events:none;opacity:.75}
   .lb-stage.te-text{cursor:text}
   #teInl input{position:absolute;inset:0;width:100%;height:100%;box-sizing:border-box;border:0;margin:0;padding:0;background:transparent;color:transparent;caret-color:#8b3dff;font-weight:800;font-family:Arial,Helvetica,sans-serif;text-align:center;outline:none}
@@ -528,7 +541,7 @@
   const DET = {};
   const inl = document.createElement('div');
   inl.id = 'teInl';
-  inl.innerHTML = '<input id="teInlIn" autocomplete="off" spellcheck="false"><button id="teInlUndo" title="원래 글자로">↺</button>';
+  inl.innerHTML = '<input id="teInlIn" autocomplete="off" spellcheck="false"><button id="teInlUndo" title="원래 글자로">↺</button><div id="teInlBar"><button id="teInlCopy">📋 이 가격표 복사</button></div>';
   document.getElementById('lbStage').appendChild(inl);
   inl.addEventListener('keydown', e => e.stopPropagation());
   inl.addEventListener('click', e => e.stopPropagation());
@@ -889,6 +902,117 @@
   }
 
 
+
+  // ---------- 인쇄 페이지 만들기: 가격표 한 장씩 복사해서 한 페이지에 모아 인쇄 ----------
+  let SHEET = JSON.parse(localStorage.getItem('kmTagSheet') || '[]');   // [{ d, p, c, key }]
+  const saveSheet = () => { localStorage.setItem('kmTagSheet', JSON.stringify(SHEET)); updSheetN(); };
+  const sfab = document.createElement('button'); sfab.id = 'teSFab';
+  sfab.innerHTML = '🖨️ 인쇄 페이지 <span id="teSN">0</span>';
+  sfab.onclick = () => teOpenSheet();
+  document.body.appendChild(sfab);
+  function updSheetN() { const n = document.getElementById('teSN'); if (n) n.textContent = SHEET.length; }
+  updSheetN();
+  async function copyTag(item, c, n) {
+    for (let i = 0; i < (n || 1); i++) SHEET.push({ d: item.id, p: item.page, c, key: keyOf(item.id, item.page, c) });
+    saveSheet();
+    showToast(`📋 복사됨 → 인쇄 페이지 ${SHEET.length}장`);
+    glog('sheetAdd', { n: n || 1 });
+  }
+  document.getElementById('teInlCopy').onclick = async e => {
+    e.stopPropagation();
+    if (!INL) return;
+    const { item, rec } = INL;
+    await commitInline();
+    copyTag(item, rec.c, 1);
+  };
+  // 오른쪽 클릭(캔바처럼) → 복사 메뉴
+  const ctx = document.createElement('div'); ctx.id = 'teCtx';
+  ctx.innerHTML = `<button data-n="1">📋 이 가격표 복사 → 인쇄 페이지</button><button data-n="2">📋 2장 복사</button><button data-n="4">📋 4장 복사</button><button data-open="1">🖨️ 인쇄 페이지 열기</button>`;
+  document.body.appendChild(ctx);
+  let CTX_T = null;
+  document.getElementById('lbStage').addEventListener('contextmenu', async e => {
+    const item = LB_LIST[LB_IDX]; if (!item) return;
+    const img = document.getElementById('lbImg'), ir = img.getBoundingClientRect();
+    const fx = (e.clientX - ir.left) / ir.width, fy = (e.clientY - ir.top) / ir.height;
+    if (fx < 0 || fy < 0 || fx > 1 || fy > 1) return;
+    e.preventDefault();
+    const P = await pageData(item.id, item.page);
+    CTX_T = { item, c: cellAt(P, Math.round(fx * P.W), Math.round(fy * P.H)) };
+    Object.assign(ctx.style, { display: 'block', left: Math.min(e.clientX, innerWidth - 250) + 'px', top: Math.min(e.clientY, innerHeight - 200) + 'px' });
+  });
+  ctx.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    ctx.style.display = 'none';
+    if (b.dataset.open) { teOpenSheet(); return; }
+    if (CTX_T) copyTag(CTX_T.item, CTX_T.c, +b.dataset.n);
+  });
+  document.addEventListener('mousedown', e => { if (!ctx.contains(e.target)) ctx.style.display = 'none'; }, true);
+  document.addEventListener('keydown', e => {   // 선택된 가격표에서 Ctrl+C
+    if (INL && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && !document.getElementById('teInlIn').value) { e.preventDefault(); document.getElementById('teInlCopy').click(); }
+  }, true);
+
+  // 레터 용지(8 x 10.5 인치 쓸 자리)에 실제 크기 그대로 줄줄이 채우기
+  const PG_W = 8, PG_H = 10.5, GAP = 0.06;
+  async function sheetLayout() {
+    const out = [];
+    for (let i = 0; i < SHEET.length; i++) {
+      const it = SHEET[i];
+      try {
+        const P = await pageData(it.d, it.p);
+        const rec = Object.assign({ c: it.c }, eff(it.key) || {}, { c: it.c });
+        const cv = tagCanvas(P, rec);
+        let w = cv.width / P.dpi, h = cv.height / P.dpi;
+        if (w > PG_W || h > PG_H) { const k = Math.min(PG_W / w, PG_H / h); w *= k; h *= k; }
+        out.push({ i, w, h, src: cv.toDataURL('image/jpeg', 0.93) });
+      } catch (e) {}
+    }
+    const pages = []; let pg = [], x = 0, y = 0, rowH = 0;
+    for (const t of out) {
+      if (x > 0 && x + t.w > PG_W + 0.001) { x = 0; y += rowH + GAP; rowH = 0; }
+      if (y > 0 && y + t.h > PG_H + 0.001) { pages.push(pg); pg = []; x = 0; y = 0; rowH = 0; }
+      pg.push(Object.assign({ x, y }, t));
+      x += t.w + GAP; rowH = Math.max(rowH, t.h);
+    }
+    if (pg.length) pages.push(pg);
+    return pages;
+  }
+  const sdlg = document.createElement('div');
+  sdlg.className = 'te-dlg'; sdlg.id = 'teSDlg';
+  sdlg.innerHTML = `<div class="te-box" style="width:min(760px,100%)">
+    <div class="te-hd"><b>🖨️ 인쇄 페이지 만들기</b><button class="te-x" onclick="document.getElementById('teSDlg').classList.remove('show')">×</button></div>
+    <div class="te-tip">페이지에서 가격표를 누르고 <b>📋 이 가격표 복사</b> (또는 오른쪽 클릭) → 여기 모입니다. 실제 크기 그대로 종이에 채워집니다. ⊕ 한 장 더 · ✕ 빼기</div>
+    <div class="te-lhd"><button onclick="teSheetClear()">🗑️ 모두 비우기</button><button class="pr" onclick="teSheetPrint()">🖨️ 인쇄 (<span id="teSPN">0</span>쪽)</button></div>
+    <div class="te-sheet-wrap" id="teSheet"></div></div>`;
+  document.body.appendChild(sdlg);
+  sdlg.addEventListener('keydown', e => e.stopPropagation());
+  sdlg.addEventListener('click', e => { if (e.target === sdlg) sdlg.classList.remove('show'); });
+  window.teOpenSheet = async () => { sdlg.classList.add('show'); renderSheet(); };
+  window.teSheetClear = () => { if (SHEET.length && confirm('인쇄 페이지를 모두 비울까요?')) { SHEET = []; saveSheet(); renderSheet(); } };
+  async function renderSheet() {
+    const box = document.getElementById('teSheet');
+    if (!SHEET.length) { box.innerHTML = '<div style="padding:18px;color:#475569;background:#fff;border-radius:8px">아직 비어 있습니다 — 갤러리 페이지에서 가격표를 누르고 📋 이 가격표 복사</div>'; document.getElementById('teSPN').textContent = 0; return; }
+    box.innerHTML = '<div style="padding:10px;color:#475569">준비 중…</div>';
+    const pages = await sheetLayout();
+    document.getElementById('teSPN').textContent = pages.length;
+    const pw = Math.min(660, box.clientWidth - 30 || 660), sc = pw / 8.5;
+    box.innerHTML = pages.map((pg, n) => `<div class="te-pg" style="width:${pw}px;height:${11 * sc}px">${pg.map(t =>
+      `<div class="it" style="left:${(0.25 + t.x) * sc}px;top:${(0.25 + t.y) * sc}px;width:${t.w * sc}px;height:${t.h * sc}px"><img src="${t.src}"><button class="dup" data-dup="${t.i}" title="한 장 더">+</button><button class="rm" data-rm="${t.i}" title="빼기">✕</button></div>`).join('')}
+      <div style="position:absolute;right:6px;bottom:4px;font:600 11px system-ui;color:#94a3b8">${n + 1} / ${pages.length}</div></div>`).join('');
+    box.onclick = e => {
+      const rm = e.target.dataset.rm, dup = e.target.dataset.dup;
+      if (rm != null) { SHEET.splice(+rm, 1); saveSheet(); renderSheet(); }
+      else if (dup != null) { SHEET.splice(+dup + 1, 0, Object.assign({}, SHEET[+dup])); saveSheet(); renderSheet(); }
+    };
+  }
+  window.teSheetPrint = async () => {
+    if (!SHEET.length) { alert('인쇄 페이지가 비어 있습니다'); return; }
+    showToast('🖨️ 인쇄 준비 중…');
+    const pages = await sheetLayout();
+    glog('sheetPrint', { n: SHEET.length, pages: pages.length });
+    printHtml(pages.map(pg => `<div class="pg">${pg.map(t =>
+      `<img src="${t.src}" style="position:absolute;left:${t.x.toFixed(3)}in;top:${t.y.toFixed(3)}in;width:${t.w.toFixed(3)}in;height:${t.h.toFixed(3)}in;outline:1px dashed #999">`).join('')}</div>`).join(''),
+      '.pg{position:relative;width:8in;height:10.5in;page-break-after:always;break-after:page;overflow:hidden}.pg:last-child{page-break-after:auto;break-after:auto}');
+  };
   // ---------- 예전 떠 있는 가격 박스 → 새 방식으로 옮기기 (한 번) ----------
   // 예전 박스는 전 지점 공용이었으므로 '모든 지점' 값으로. 옮긴 뒤 원본은 backup 에 보관하고 지움
   async function migrateLegacy() {

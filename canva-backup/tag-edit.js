@@ -84,6 +84,10 @@
   #teHov{position:absolute;z-index:19;display:none;border:2px solid #8b3dff;border-radius:4px;pointer-events:none;background:rgba(139,61,255,.07)}
   #teHov::after{content:attr(data-l);position:absolute;left:-2px;top:-22px;background:#8b3dff;color:#fff;font:800 12px system-ui;padding:2px 7px;border-radius:5px 5px 5px 0;white-space:nowrap}
   .lb-stage.te-text{cursor:text}
+  #tePhm{position:fixed;z-index:4000;display:none;transform:translate(-50%,-50%);gap:6px;background:#fff;padding:6px;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.35)}
+  #tePhm.show{display:flex}
+  #tePhm button{border:0;border-radius:8px;padding:9px 12px;font:800 14px system-ui;cursor:pointer;background:#8b3dff;color:#fff}
+  #tePhm button[data-a=undo]{background:#e5e7eb;color:#111}
   #teInl input{position:absolute;inset:0;width:100%;height:100%;box-sizing:border-box;border:0;margin:0;padding:0;background:transparent;color:transparent;caret-color:#8b3dff;font-weight:800;font-family:Arial,Helvetica,sans-serif;text-align:center;outline:none}
   #teInl input::selection{background:rgba(139,61,255,.28);color:transparent}
   #teInl #teInlUndo{position:absolute;right:-14px;top:-14px;width:26px;height:26px;border:0;border-radius:50%;background:#fff;color:#444;font:700 15px system-ui;box-shadow:0 1px 5px rgba(0,0,0,.35);cursor:pointer;padding:0;line-height:26px}
@@ -412,6 +416,8 @@
     return lines;
   }
   function paintRec(g, rec) {
+    const ph = rec.img && rec.ib && PIMG.get(photoKey(rec));
+    if (ph) { const [x, y, w, h] = rec.ib; g.fillStyle = '#fff'; g.fillRect(x, y, w, h); g.drawImage(ph, x, y, w, h); }
     const [cx, cy, cw, ch] = rec.c;
     const ins = Math.round(Math.min(cw, ch) * 0.03);
     const colL = cx + ins, colR = cx + cw - ins;
@@ -459,6 +465,32 @@
     g.textAlign = 'left'; g.textBaseline = 'alphabetic';
   }
 
+  // ---------- 바꾼 상품 사진 (가격표 목록과 따로 저장: tag-photos/{지점|ALL}/{key} = 작은 jpg) ----------
+  const PH_PATH = 'price-tag-sessions/tag-photos';
+  const PIMG = new Map();   // photoKey → 다 뜬 Image
+  const photoKey = rec => (rec.imgBr || rec._br || TBR) + '/' + (rec.key || keyOf(rec.d, rec.p, rec.c)) + '@' + rec.img;
+  async function ensurePhotos(recs) {
+    await Promise.all(recs.filter(r => r.img && r.ib && !PIMG.has(photoKey(r))).map(async r => {
+      try {
+        const k = r.key || keyOf(r.d, r.p, r.c);
+        const res = await fetch(`${FB_DB}/${PH_PATH}/${r.imgBr || r._br || TBR}/${encodeURIComponent(k)}.json`, { cache: 'no-store' });
+        const v = res.ok ? await res.json() : null;
+        if (v && v.at === r.img && v.src) PIMG.set(photoKey(r), await loadImg(v.src));
+      } catch (e) {}
+    }));
+  }
+  // 고른 사진 → 사진 자리 크기에 딱 맞게(비율 유지, 흰 배경) 작은 jpg
+  function fitPhoto(im, w, h) {
+    const sc = Math.min(1, 900 / Math.max(w, h)), W = Math.round(w * sc), H = Math.round(h * sc);
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+    const r = Math.min(W / im.naturalWidth, H / im.naturalHeight), dw = im.naturalWidth * r, dh = im.naturalHeight * r;
+    g.imageSmoothingQuality = 'high'; g.drawImage(im, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    let q = 0.85, src = c.toDataURL('image/jpeg', q);
+    while (src.length > 150000 && q > 0.45) { q -= 0.1; src = c.toDataURL('image/jpeg', q); }
+    return src;
+  }
+
   // ---------- 저장 데이터 ----------
   const keyOf = (id, page, c) => `${id}~${page}~${c[0]}~${c[1]}`;
   function eff(key) {
@@ -477,7 +509,7 @@
     try {
       await waitAuthHelper();
       const r = await fetch(`${FB_DB}/${TE_PATH}.json?t=${Date.now()}`, { cache: 'no-store' });
-      if (r.ok) { TE = (await r.json()) || {}; TE_AT = Date.now(); }
+      if (r.ok) { TE = (await r.json()) || {}; TE_AT = Date.now(); await ensurePhotos(allKeys().map(k => Object.assign({ key: k }, eff(k)))); }
     } catch (e) {}
     updCounts();
   }
@@ -519,6 +551,7 @@
     g.fillStyle = '#fff'; g.fillRect(0, 0, P.W, P.H); g.drawImage(P.im, 0, 0);
     let recs = recsForPage(id, page);
     if (preview) { const pk = keyOf(id, page, preview.c); recs = recs.filter(r => r.key !== pk); recs.push(preview); }
+    await ensurePhotos(recs);
     for (const rec of recs) {
       const [x, y, w, h] = rec.c;
       g.fillStyle = '#fff'; g.fillRect(x, y, w, h);
@@ -652,6 +685,86 @@
     }
     return dp <= dt ? 'price' : 'title';
   }
+  function photoAt(P, c, det, px, py) {
+    const rs = photoRects(P, c, det).filter(b => near(b, px, py, Math.round(c[3] * 0.02)));
+    if (!rs.length) return null;
+    // 여러 덩어리(사진 두 장 등)면 묶어서 한 자리로 — 같은 줄 높이에 있는 것끼리
+    const all = photoRects(P, c, det).filter(b => b[1] < rs[0][1] + rs[0][3] && rs[0][1] < b[1] + b[3]);
+    const x0 = Math.min(...all.map(b => b[0])), y0 = Math.min(...all.map(b => b[1]));
+    const x1 = Math.max(...all.map(b => b[0] + b[2])), y1 = Math.max(...all.map(b => b[1] + b[3]));
+    return [x0, y0, x1 - x0, y1 - y0];
+  }
+  // 사진 누름 → 바꾼 적 없으면 바로 사진 고르기, 있으면 [다른 사진][원래 사진] 작은 메뉴
+  const phm = document.createElement('div'); phm.id = 'tePhm';
+  phm.innerHTML = '<button data-a="pick">📷 다른 사진</button><button data-a="undo">↺ 원래 사진</button>';
+  document.body.appendChild(phm);
+  const phIn = document.createElement('input'); phIn.type = 'file'; phIn.accept = 'image/*'; phIn.style.display = 'none';
+  document.body.appendChild(phIn);
+  let PH_T = null;
+  function photoMenu(t, rec) {
+    if (!ME.canEdit) { showToast('🔒 매니저 로그인 시 사진 변경', true); return; }
+    PH_T = t;
+    if (!rec.img) { phIn.value = ''; phIn.click(); return; }
+    const img = document.getElementById('lbImg'), ir = img.getBoundingClientRect();
+    const P = PD.get(t.item.id + ':' + t.item.page), sx = ir.width / P.W, sy = ir.height / P.H;
+    Object.assign(phm.style, { left: (ir.left + (t.rect[0] + t.rect[2] / 2) * sx) + 'px', top: (ir.top + (t.rect[1] + t.rect[3] / 2) * sy) + 'px' });
+    phm.classList.add('show');
+  }
+  phm.addEventListener('click', e => {
+    const a = e.target.dataset && e.target.dataset.a; if (!a) return;
+    e.stopPropagation(); phm.classList.remove('show');
+    if (a === 'pick') { phIn.value = ''; phIn.click(); } else if (a === 'undo') setPhoto(PH_T, null);
+  });
+  document.addEventListener('mousedown', e => { if (!phm.contains(e.target)) phm.classList.remove('show'); }, true);
+  phIn.addEventListener('change', () => { const f = phIn.files && phIn.files[0]; if (f && PH_T) setPhoto(PH_T, f); });
+  // PC: 사진 위에 마우스 대고 Ctrl+V → 복사한 사진으로 바로 바꿈
+  document.addEventListener('paste', e => {
+    if (!HOV_PH || !document.getElementById('lbStage').offsetParent) return;
+    const it = [...(e.clipboardData ? e.clipboardData.items : [])].find(i => i.type.startsWith('image/'));
+    if (!it) return;
+    e.preventDefault();
+    if (!ME.canEdit) { showToast('🔒 매니저 로그인 시 사진 변경', true); return; }
+    setPhoto(HOV_PH, it.getAsFile());
+  });
+  async function setPhoto(t, file) {
+    const { item, key, c, rect } = t;
+    const P = await pageData(item.id, item.page);
+    const det = DET[key] || (DET[key] = Object.assign({ d: item.id, p: item.page, c }, detect(P, c)));
+    const cur = eff(key);
+    const rec = Object.assign({}, det, cur || {});
+    const br = TBR;
+    try {
+      if (file) {
+        showToast('📷 사진 넣는 중…');
+        const url = URL.createObjectURL(file);
+        const im = await loadImg(url); URL.revokeObjectURL(url);
+        const src = fitPhoto(im, rect[2], rect[3]), at = Date.now();
+        const r1 = await fetch(`${FB_DB}/${PH_PATH}/${br}/${encodeURIComponent(key)}.json`,
+          { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ src, at, by: ME.name || '?' }) });
+        if (!r1.ok) throw new Error(r1.status);
+        rec.img = at; rec.imgBr = br; rec.ib = rect;
+        PIMG.set(photoKey(Object.assign({ key }, rec)), await loadImg(src));
+      } else {
+        rec.img = 0; rec.imgBr = null; rec.ib = null;
+      }
+      const body = (rec.price || rec.title || rec.img) ? { d: item.id, p: item.page, c: rec.c, pb: rec.pb || null, tb: rec.tb || null, tl: rec.tl || null,
+        pc: rec.pc || null, sup: rec.sup || 0, price: rec.price || '', title: rec.title || '', img: rec.img || 0, ib: rec.ib || null, imgBr: rec.imgBr || null,
+        by: ME.name || '?', at: Date.now() } : null;
+      const res = await fetch(`${FB_DB}/${TE_PATH}/${br}/${encodeURIComponent(key)}.json`,
+        { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      if (!res.ok) throw new Error(res.status);
+      TE[br] = TE[br] || {};
+      if (body) TE[br][key] = body; else delete TE[br][key];
+      if (body && !PICK.includes(key)) { PICK.push(key); savePick(); }
+      if (!body) { PICK = PICK.filter(k => k !== key); savePick(); }
+      updCounts(); refreshLb();
+      showToast(file ? `✅ 사진 바뀜 · ${BR_NAME[br]}` : '↺ 원래 사진으로');
+      glog('phSave', { br, on: !!file });
+    } catch (e) {
+      glog('phSaveFail', { msg: String(e.message) });
+      alert('⚠️ 사진 저장 실패 — 인터넷·로그인 확인 후 다시 (' + e.message + ')');
+    }
+  }
   async function inlineAt(fx, fy) {
     const item = LB_LIST[LB_IDX]; if (!item) return;
     if (INL) await commitInline();
@@ -666,7 +779,8 @@
     if (!rec.pb && det.pb) rec.pb = det.pb;
     if (!rec.tb && det.tb) { rec.tb = det.tb; rec.tl = det.tl; }
     let which = zoneAt(rec, c, px, py, P, det);
-    if (!which && (rec.pb || rec.tb)) { inl.classList.remove('show'); return; }   // 사진 쪽 누름 → 아무것도 안 함
+    if (!which) { const ph = photoAt(P, c, det, px, py); if (ph) { inl.classList.remove('show'); return photoMenu({ item, key, c, rect: ph }, rec); } }
+    if (!which && (rec.pb || rec.tb)) { inl.classList.remove('show'); return; }   // 사진도 글자도 아닌 곳
     if (!which) {   // 자동으로 못 잡은 글자 → 누른 글자 줄을 그대로 사용
       let b = null;
       for (let d = 0; d <= Math.round(c[2] * 0.04) && !b; d += 2) for (const [dx, dy] of [[0, 0], [d, 0], [-d, 0], [0, d], [0, -d]]) {
@@ -703,7 +817,7 @@
   // 마우스만 대면: 글자 위에 얇은 선이 미리 보임 (캔바와 같음)
   const hov = document.createElement('div'); hov.id = 'teHov';
   document.getElementById('lbStage').appendChild(hov);
-  let HOV_T = 0, HOV_BUSY = false;
+  let HOV_T = 0, HOV_BUSY = false, HOV_PH = null;
   document.getElementById('lbStage').addEventListener('mousemove', e => {
     if (HOV_BUSY || Date.now() - HOV_T < 60) return;
     HOV_T = Date.now(); HOV_BUSY = true;
@@ -722,9 +836,12 @@
     const c = cellAt(P, px, py), key = keyOf(item.id, item.page, c);
     const det = DET[key] || (DET[key] = Object.assign({ d: item.id, p: item.page, c }, detect(P, c)));
     const rec = Object.assign({}, det, eff(key) || {});
-    const z = zoneAt(rec, c, px, py, P, det), box = z === 'price' ? rec.pb : z === 'title' ? rec.tb : null;
+    const z = zoneAt(rec, c, px, py, P, det);
+    const ph = !z && photoAt(P, c, det, px, py);
+    const box = z === 'price' ? rec.pb : z === 'title' ? rec.tb : ph || null;
+    HOV_PH = ph ? { item, key, c, rect: ph } : null;
     if (!box || (INL && INL.key === key && INL.which === z)) return off();
-    hov.dataset.l = z === 'price' ? '💲 가격 고치기' : '✏️ 제목 고치기';
+    hov.dataset.l = z === 'price' ? '💲 가격 고치기' : z === 'title' ? '✏️ 제목 고치기' : (rec.img ? '📷 사진 바꾸기 · ↺ 원래대로' : '📷 사진 바꾸기 (누르기 · Ctrl+V)');
     const sr = st.getBoundingClientRect(), sx = ir.width / P.W, sy = ir.height / P.H;
     Object.assign(hov.style, { display: 'block', left: (ir.left - sr.left + box[0] * sx - 4) + 'px', top: (ir.top - sr.top + box[1] * sy - 4) + 'px',
       width: (box[2] * sx + 8) + 'px', height: (box[3] * sy + 8) + 'px' });
@@ -753,11 +870,11 @@
     const v = document.getElementById('teInlIn').value;
     if (which === 'price') rec.price = fmtP(v); else rec.title = v.trim();
     const br = TBR;
-    const body = (rec.price || rec.title) ? { d: item.id, p: item.page, c: rec.c, pb: rec.pb || null, tb: rec.tb || null, tl: rec.tl || null,
-      pc: rec.pc || null, sup: rec.sup || 0, price: rec.price || '', title: rec.title || '', by: ME.name || '?', at: Date.now() } : null;
+    const body = (rec.price || rec.title || rec.img) ? { d: item.id, p: item.page, c: rec.c, pb: rec.pb || null, tb: rec.tb || null, tl: rec.tl || null,
+      pc: rec.pc || null, sup: rec.sup || 0, price: rec.price || '', title: rec.title || '', img: rec.img || 0, ib: rec.ib || null, imgBr: rec.imgBr || null, by: ME.name || '?', at: Date.now() } : null;
     const prev = (TE[br] || {})[key];
     if (!prev && !body) { refreshLb(); return; }
-    if (prev && body && prev.price === body.price && prev.title === body.title) { refreshLb(); return; }
+    if (prev && body && prev.price === body.price && prev.title === body.title && (prev.img || 0) === body.img) { refreshLb(); return; }
     TE[br] = TE[br] || {};
     if (body) TE[br][key] = body; else delete TE[br][key];
     updCounts(); refreshLb();
@@ -856,8 +973,8 @@
     const all = document.getElementById('teAll').checked;
     const br = all ? 'ALL' : TBR;
     const r = CUR.rec;
-    const body = (r.price || r.title) ? { d: CUR.id, p: CUR.page, c: r.c, pb: r.pb || null, tb: r.tb || null, tl: r.tl || null, pc: r.pc || null, sup: r.sup || 0,
-      price: r.price || '', title: r.title || '', by: ME.name || '?', at: Date.now() } : null;
+    const body = (r.price || r.title || r.img) ? { d: CUR.id, p: CUR.page, c: r.c, pb: r.pb || null, tb: r.tb || null, tl: r.tl || null, pc: r.pc || null, sup: r.sup || 0,
+      price: r.price || '', title: r.title || '', img: r.img || 0, ib: r.ib || null, imgBr: r.imgBr || null, by: ME.name || '?', at: Date.now() } : null;
     if (body && r.price && !r.pb) { alert('가격 자리를 먼저 지정해 주세요 (사진에서 옛 가격을 누르기)'); return; }
     if (body && r.title && !r.tb) { alert('제목 자리를 먼저 지정해 주세요 (🔤 제목 자리 지정 → 사진에서 제목 누르기)'); return; }
     try {
@@ -1152,7 +1269,7 @@
   // 갤러리 목록 작은 사진에도 '🏷️ N' 표시
   const _mark = markEditedCards;
   markEditedCards = function () { _mark(); badgeThumbs(); };
-  window.__te = { zoneAt, photoRects, cellAt, detect, grow, trim, textLike, pageData, composite, tagCanvas, eff, get TE() { return TE; }, loadTE, recsForPage };
+  window.__te = { zoneAt, photoRects, photoAt, setPhoto, ensurePhotos, PIMG, cellAt, detect, grow, trim, textLike, pageData, composite, tagCanvas, eff, get TE() { return TE; }, loadTE, recsForPage };
   (async () => {
     await loadTE(true);
     for (let i = 0; i < 60 && !ME.uid; i++) await new Promise(r => setTimeout(r, 150));

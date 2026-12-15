@@ -29,7 +29,26 @@
     if (b === 'LAS_OLAS') b = 'LASOLAS';
     return VALID.indexOf(b) >= 0 ? b : '';
   }
-  /** 이번에 맞춰야 할 지점. 바꿀 필요 없으면 ''.  idle = 10분 넘게 안 쓰다 돌아옴 */
+  /* 🔴 2026-12-15 (3차) 사장님: "아직 팜브록으로 나오네."
+     앞의 두 번이 왜 안 먹었나:
+       · 각 주문 페이지에는 예전부터 "주소에 ?branch=X 가 있으면 km_branch 를 X 로 덮어쓴다" 는 코드가 있고,
+         그 코드가 이 파일보다 **나중에** 돈다 → 여기서 할리우드로 맞춰도 곧바로 주소의 펨브록으로 되돌아갔다.
+       · 그 주소는 '벤더 오더 센타' 가 기기에 남은 지점으로 붙여 보낸 것이었다.
+     새 규칙 (창·세션 표시를 쓰지 않는다 — 단순하게):
+       다른 지점은 **사람이 방금 직접 고른 경우에만** 유지한다. 그 밖에는 언제나 로그인 지점.
+       · '직접 고름' = 화면을 누른 직후(3초 안)에 km_branch 가 바뀐 것. 그때 km_branch_pick 에 적어 둔다.
+       · 고른 지점은 계속 쓰는 동안 유지되고, 10분 동안 아무것도 안 누르면 풀린다.
+       · 로그인 지점으로 맞출 때는 주소의 ?branch= 도 지운다 (뒤에 도는 예전 코드가 되돌리지 못하게). */
+  function kmHomeDecide(mine, cur, urlBranch, pick, now){
+    mine = normBranch(mine);
+    if (!mine) return { set: '', strip: false };
+    var want = String(urlBranch || '').trim().toUpperCase() || String(cur || '').toUpperCase();
+    if (!want || want === mine) return { set: (String(cur || '').toUpperCase() === mine ? '' : mine), strip: false };
+    var okPick = !!(pick && String(pick.b || '').toUpperCase() === want && (now - (+pick.t || 0)) < IDLE_MS);
+    if (okPick) return { set: '', strip: false };          // 방금 직접 고른 다른 지점 — 그대로 둔다
+    return { set: mine, strip: !!String(urlBranch || '').trim() };
+  }
+  /** (예전 이름 — 테스트·다른 화면 호환) 이번에 맞춰야 할 지점. 바꿀 필요 없으면 ''. */
   function kmHomeBranchPick(meBranch, urlBranch, alreadyHomed, idle){
     if (alreadyHomed && !idle) return '';
     if (String(urlBranch || '').trim()) return '';
@@ -41,29 +60,46 @@
     return !!(mine && cur && cur !== 'ALL' && cur !== 'UNASSIGNED' && cur !== mine);
   }
   window.kmHomeBranchPick = kmHomeBranchPick;
+  window.kmHomeDecide = kmHomeDecide;
   window.kmOtherBranch = kmOtherBranch;
   function meBranch(){ try { var m = JSON.parse(localStorage.getItem('chat.me') || 'null'); return normBranch(m && m.branch); } catch(_){ return ''; } }
   function curBranch(){ try { return String(localStorage.getItem('km_branch') || '').toUpperCase(); } catch(_){ return ''; } }
   function seen(){ try { return +localStorage.getItem('km_branch_seen') || 0; } catch(_){ return 0; } }
   function stamp(){ try { localStorage.setItem('km_branch_seen', String(Date.now())); } catch(_){} }
+  function getPick(){ try { return JSON.parse(localStorage.getItem('km_branch_pick') || 'null'); } catch(_){ return null; } }
+  var rawSet = null;
+  try { rawSet = Storage.prototype.setItem; } catch(_){}
+  function setLS(k, v){ try { if (rawSet) rawSet.call(localStorage, k, v); else localStorage.setItem(k, v); } catch(_){} }
   try {
-    var url = new URLSearchParams(location.search).get('branch') || '';
-    var homed = sessionStorage.getItem(HOMED_KEY) === '1';
-    var last = seen(), idle = !last || (Date.now() - last > IDLE_MS);
-    var b = kmHomeBranchPick(meBranch(), url, homed, idle);
-    if (b) {
-      if (localStorage.getItem('km_branch') !== b) localStorage.setItem('km_branch', b);
-      sessionStorage.setItem(HOMED_KEY, '1');
-    } else if (url) {
-      sessionStorage.setItem(HOMED_KEY, '1');   // 링크로 지점을 지정해 들어온 경우 — 이 창에서는 그 지점 유지
+    var sp = new URLSearchParams(location.search);
+    var url = sp.get('branch') || '';
+    var d = kmHomeDecide(meBranch(), curBranch(), url, getPick(), Date.now());
+    if (d.set) setLS('km_branch', d.set);
+    if (d.strip){
+      sp.delete('branch');
+      var q = sp.toString();
+      try { history.replaceState(null, '', location.pathname + (q ? '?' + q : '') + location.hash); } catch(_){}
     }
     stamp();
   } catch(e){}
+  /* 사람이 직접 지점을 고른 것을 알아챈다: 화면을 누른 지 3초 안에 km_branch 가 바뀌면 '직접 고름' 으로 적는다 */
+  var lastTap = 0;
+  try {
+    if (rawSet) Storage.prototype.setItem = function(k, v){
+      try {
+        if (this === localStorage && k === 'km_branch' && Date.now() - lastTap < 3000){
+          rawSet.call(localStorage, 'km_branch_pick', JSON.stringify({ b: String(v || '').toUpperCase(), t: Date.now() }));
+        }
+      } catch(_){}
+      return rawSet.apply(this, arguments);
+    };
+  } catch(_){}
 
   /* ---------- ② 다른 지점 표시 ---------- */
   function goHome(){
     var m = meBranch(); if (!m) return;
-    try { localStorage.setItem('km_branch', m); sessionStorage.removeItem('km_other_ok'); } catch(_){}
+    try { setLS('km_branch', m); localStorage.removeItem('km_branch_pick'); sessionStorage.removeItem('km_other_ok'); } catch(_){}
+    try { var sp2 = new URLSearchParams(location.search); if (sp2.get('branch')){ sp2.delete('branch'); var q2 = sp2.toString(); history.replaceState(null, '', location.pathname + (q2 ? '?' + q2 : '') + location.hash); } } catch(_){}
     location.reload();
   }
   function paint(){
@@ -111,15 +147,26 @@
   function start(){
     paint();
     setInterval(paint, 1500);
+    // 누른 시각 — 캡처 단계에서 먼저 적어야 뒤따르는 km_branch 변경을 '직접 고름' 으로 알아본다
+    document.addEventListener('pointerdown', function(){ lastTap = Date.now(); }, true);
+    document.addEventListener('click', function(){ lastTap = Date.now(); }, true);
     document.addEventListener('click', guard, true);
-    document.addEventListener('click', function(){ var n = Date.now(); if (n - lastStamp > 30000){ lastStamp = n; stamp(); } }, false);
-    /* ① 창을 닫지 않고 두었다가 10분 넘어 돌아오면 본인 지점으로 */
+    document.addEventListener('click', function(){
+      var n = Date.now();
+      if (n - lastStamp > 30000){
+        lastStamp = n; stamp();
+        // 다른 지점을 직접 골라 계속 쓰는 중이면 유지 시간을 늘린다
+        try { var p = getPick(), cur = curBranch(); if (p && String(p.b).toUpperCase() === cur && kmOtherBranch(meBranch(), cur)) setLS('km_branch_pick', JSON.stringify({ b: cur, t: n })); } catch(_){}
+      }
+    }, false);
+    /* 창을 닫지 않고 두었다가 돌아왔을 때도 같은 규칙 */
     document.addEventListener('visibilitychange', function(){
       if (document.visibilityState !== 'visible') return;
       try {
-        var mine = meBranch(), cur = curBranch(), away = Date.now() - seen();
+        var mine = meBranch(), cur = curBranch();
+        var d = kmHomeDecide(mine, cur, '', getPick(), Date.now());
         stamp();
-        if (away > IDLE_MS && kmOtherBranch(mine, cur)){ localStorage.setItem('km_branch', mine); sessionStorage.removeItem('km_other_ok'); location.reload(); }
+        if (d.set && kmOtherBranch(mine, cur)){ setLS('km_branch', d.set); sessionStorage.removeItem('km_other_ok'); location.reload(); }
       } catch(_){}
     });
     window.addEventListener('storage', function(ev){ if (ev.key === 'km_branch' || ev.key === 'chat.me') paint(); });

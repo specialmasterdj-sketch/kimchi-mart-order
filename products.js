@@ -6728,6 +6728,8 @@ const VENDORS = {
       { id: "11227K", brand: "CROWN", name: "VICPIE STRAWBERRY (L)", nameKr: "빅파이 딸기 (L)", size: "12X11.43 OZ", um: "CS", upc: "88011111180498", category: "other", avgQty: 0, price: 0, st: "READYTOORDER", image: "" },
       { id: "09177K", brand: "CROWN", name: "WHITE HEIM (L)", nameKr: "화이트하임 (L)", size: "12X10.02 OZ", um: "CS", upc: "8801111115254", category: "other", avgQty: 0, price: 0, st: "NEW", image: "" },
       { id: "11222K", brand: "CROWN", name: "WHITE HEIM (L)", nameKr: "화이트하임 (L)", size: "12X10.02 OZ", um: "CS", upc: "8801111115254", category: "other", avgQty: 0, price: 0, st: "READYTOORDER", image: "" },
+      { id: "10674K", brand: "LOTTE", name: "MILKIS DRINK (COTTON CANDY)", nameKr: "밀키스 (솜사탕)", size: "5X6X8.45 OZ", um: "CS", upc: "809939912565", category: "drink", avgQty: 0, price: 0, image: "" },
+      { id: "21134K", brand: "LOTTE", name: "OK-SUSU (DALGONA 5P)", nameKr: "옥수수 아이스 (달고나 5P)", size: "6X5X4.73 OZ", um: "CS", upc: "8802259030201", category: "icecream", avgQty: 0, price: 0, image: "" }
     ]
   },
   seoul_trading: {

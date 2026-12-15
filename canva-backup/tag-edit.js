@@ -65,11 +65,11 @@
   .te-lhd{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
   .te-lhd button{border:0;border-radius:8px;padding:9px 12px;font:800 14px system-ui;cursor:pointer;background:#e5e7eb}
   .te-lhd .pr{background:#2563eb;color:#fff}
-  #teInl{position:absolute;z-index:20;display:none;align-items:center;gap:4px}
-  #teInl.show{display:flex}
-  #teInl input{box-sizing:border-box;border:3px solid #16a34a;border-radius:8px;background:#fff;color:#111;font-weight:800;font-family:Arial,Helvetica,sans-serif;text-align:center;padding:0 6px;box-shadow:0 4px 18px rgba(0,0,0,.35);outline:none}
-  #teInl button{width:40px;height:40px;border:0;border-radius:8px;font:900 20px system-ui;cursor:pointer;background:#16a34a;color:#fff}
-  #teInl #teInlUndo{background:#6b7280}
+  #teInl{position:absolute;z-index:20;display:none;border:2px solid #8b3dff;border-radius:3px;box-shadow:0 0 0 1px rgba(255,255,255,.8)}
+  #teInl.show{display:block}
+  #teInl input{position:absolute;inset:0;width:100%;height:100%;box-sizing:border-box;border:0;margin:0;padding:0;background:transparent;color:transparent;caret-color:#8b3dff;font-weight:800;font-family:Arial,Helvetica,sans-serif;text-align:center;outline:none}
+  #teInl input::selection{background:rgba(139,61,255,.28);color:transparent}
+  #teInl #teInlUndo{position:absolute;right:-14px;top:-14px;width:26px;height:26px;border:0;border-radius:50%;background:#fff;color:#444;font:700 15px system-ui;box-shadow:0 1px 5px rgba(0,0,0,.35);cursor:pointer;padding:0;line-height:26px}
   .tbadge{position:absolute;left:4px;bottom:22px;background:#16a34a;color:#fff;font:800 11px system-ui;border-radius:6px;padding:2px 5px;z-index:2}
   `;
   document.head.appendChild(css);
@@ -517,7 +517,7 @@
   const DET = {};
   const inl = document.createElement('div');
   inl.id = 'teInl';
-  inl.innerHTML = '<input id="teInlIn" autocomplete="off"><button id="teInlOk" title="저장">✓</button><button id="teInlUndo" title="원래 글자로">↩</button>';
+  inl.innerHTML = '<input id="teInlIn" autocomplete="off" spellcheck="false"><button id="teInlUndo" title="원래 글자로">↺</button>';
   document.getElementById('lbStage').appendChild(inl);
   inl.addEventListener('keydown', e => e.stopPropagation());
   inl.addEventListener('click', e => e.stopPropagation());
@@ -561,29 +561,27 @@
     setTimeout(() => { inp.focus(); inp.select(); }, 30);
     glog('inlOpen', { which });
   }
-  function placeInline(box, P) {
+  function placeInline(box, P) {   // 캔바처럼: 글자 둘레에 얇은 선택선만, 입력은 사진 위 글자에서 바로
     const img = document.getElementById('lbImg'), st = document.getElementById('lbStage');
     const ir = img.getBoundingClientRect(), sr = st.getBoundingClientRect();
-    const sx = ir.width / P.W, sy = ir.height / P.H;
-    const h = Math.max(30, Math.min(box[3] * sy, 90));
-    const w = Math.max(140, box[2] * sx + 20);
-    inl.style.left = Math.max(0, Math.min(ir.left - sr.left + box[0] * sx - 10, sr.width - w - 70)) + 'px';
-    inl.style.top = (ir.top - sr.top + box[1] * sy + box[3] * sy / 2 - h / 2) + 'px';
-    const inp = document.getElementById('teInlIn');
-    inp.style.width = w + 'px'; inp.style.height = h + 'px'; inp.style.fontSize = Math.round(h * 0.62) + 'px';
+    const sx = ir.width / P.W, sy = ir.height / P.H, pd = 4;
+    const w = box[2] * sx + pd * 2, h = box[3] * sy + pd * 2;
+    inl.style.left = (ir.left - sr.left + box[0] * sx - pd) + 'px';
+    inl.style.top = (ir.top - sr.top + box[1] * sy - pd) + 'px';
+    inl.style.width = w + 'px'; inl.style.height = h + 'px';
+    document.getElementById('teInlIn').style.fontSize = Math.max(12, Math.round(box[3] * sy * 0.9)) + 'px';
   }
   let LIVE_T = null;
   document.getElementById('teInlIn').addEventListener('input', () => {   // 적는 동안 사진에도 바로 보이게
     if (!INL) return;
     const v = document.getElementById('teInlIn').value;
     if (INL.which === 'price') INL.rec.price = fmtP(v); else INL.rec.title = v.trim();
-    clearTimeout(LIVE_T); LIVE_T = setTimeout(() => refreshLb(INL && INL.rec), 250);
+    clearTimeout(LIVE_T); LIVE_T = setTimeout(() => refreshLb(INL && INL.rec), 40);
   });
   document.getElementById('teInlIn').addEventListener('keydown', e => {
     if (e.key === 'Enter') { e.preventDefault(); commitInline(); }
     else if (e.key === 'Escape') { cancelInline(); }
   });
-  document.getElementById('teInlOk').onclick = () => commitInline();
   document.getElementById('teInlUndo').onclick = () => { document.getElementById('teInlIn').value = ''; commitInline(); };
   document.addEventListener('mousedown', e => { if (INL && !inl.contains(e.target) && !e.target.closest('#lbStage')) commitInline(); }, true);
   function cancelInline() { INL = null; inl.classList.remove('show'); refreshLb(); }

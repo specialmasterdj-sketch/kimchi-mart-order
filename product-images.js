@@ -31,14 +31,72 @@
     try {
       FB.onValue(FB.ref(FB.db, PATH), function(snap){
         MAP = snap.val() || {};
+        applyAllFixes();   // 🔢 품번·바코드 정정을 상품 목록에 얹는다
         if (typeof onChange === 'function') { try { onChange(); } catch(e){} }
       });
     } catch(e){ console.warn('[kmImg] load failed', e); }
   }
 
   function get(vendor, id){
-    try { return (MAP[vendor] && MAP[vendor][fbKey(id)]) || ''; } catch(e){ return ''; }
+    try { const u = (MAP[vendor] && MAP[vendor][fbKey(id)]); return (typeof u === 'string') ? u : ''; } catch(e){ return ''; }
   }
+
+  /* ---------- 🔢 품번·바코드 정정 (2026-12-15) ----------
+     사장님: "인보이스 비교할 때 벤더 제품번호와 바코드 번호가 중요하니 꼭 들어가게 해주고,
+              틀린 번호는 내가 수정할 수 있게 해줘. 틈날 때마다 내가 점검해 고칠 수 있게."
+     ✏️ 창에서 벤더 품번과 바코드를 고쳐 저장하면 모든 기기에 바로 반영된다.
+     저장 위치: productImages/_fix/{vendor}/{id} = { barcode, code, by, ts }
+       · 사진과 같은 곳 아래라 새 DB 규칙이 필요 없다 ('_fix' 는 벤더 이름과 겹치지 않는다)
+       · 상품의 열쇠(id)는 바꾸지 않는다 — 장바구니·추천·사진이 모두 id 로 묶여 있어서.
+         고친 품번은 p.vcode 로 얹어 화면과 주문서에 보여 준다.
+     고친 값은 Claude 가 주기적으로 products.js 에 옮겨 적는다(그때 _fix 항목은 지워도 된다). */
+  const FIXKEY = '_fix';
+  function vend(v){ try { return (typeof VENDORS !== 'undefined' && VENDORS[v]) || (window.VENDORS && window.VENDORS[v]) || null; } catch(e){ return null; } }
+  function fixOf(vendor, id){ try { const f = MAP[FIXKEY] && MAP[FIXKEY][vendor] && MAP[FIXKEY][vendor][fbKey(id)]; return (f && typeof f === 'object') ? f : null; } catch(e){ return null; } }
+  /** 바코드 상태: 'empty' | 'ok'(12·13자리, 검증 자릿수 맞음) | 'len'(자릿수 이상) | 'bad'(검증 자릿수 틀림) */
+  function bcState(s){
+    const b = String(s == null ? '' : s).replace(/\D/g, '');
+    if (!b) return 'empty';
+    if (b.length !== 12 && b.length !== 13) return 'len';
+    // 880…(한국)·45/49…(일본) 로 시작하는 12자리는 13자리 바코드에서 마지막 자리가 빠진 옛 코드다.
+    // 열 번에 한 번은 검증 숫자가 우연히 맞아 떨어지므로 자릿수로 먼저 걸러 낸다.
+    if (b.length === 12 && /^(880|45|49)/.test(b)) return 'len';
+    const t = b.length === 13 ? b : '0' + b;
+    let sum = 0; for (let i = 0; i < 12; i++) sum += (+t[i]) * (i % 2 ? 3 : 1);
+    return ((10 - sum % 10) % 10) === +t[12] ? 'ok' : 'bad';
+  }
+  /** 정정 내용을 상품 목록에 얹는다. 원래 값은 _bc0 에 한 번만 보관(정정을 지우면 되돌아온다). */
+  function applyFixTo(products, fixes){
+    let n = 0;
+    (products || []).forEach(function(p){
+      if (!p) return;
+      const f = fixes && fixes[fbKey(p.id)];
+      if (p._bc0 === undefined) p._bc0 = p.barcode || '';
+      if (f && typeof f === 'object'){
+        p.barcode = (typeof f.barcode === 'string') ? f.barcode : p._bc0;
+        p.vcode   = (typeof f.code === 'string' && f.code && f.code !== String(p.id)) ? f.code : '';
+        p._fixed  = 1; n++;
+      } else if (p._fixed){
+        p.barcode = p._bc0; p.vcode = ''; p._fixed = 0;
+      }
+    });
+    return n;
+  }
+  function applyAllFixes(){
+    try {
+      const F = MAP[FIXKEY] || {};
+      const names = {}; Object.keys(F).forEach(function(v){ names[v] = 1; });
+      try { if (typeof VENDORS !== 'undefined') Object.keys(VENDORS).forEach(function(v){ names[v] = 1; }); } catch(e){}
+      Object.keys(names).forEach(function(v){ const o = vend(v); if (o && o.products) applyFixTo(o.products, F[v] || null); });
+    } catch(e){ console.warn('[kmImg] fix apply', e); }
+  }
+  function canFix(){
+    try {
+      const m = JSON.parse(localStorage.getItem('chat.me') || 'null') || {};
+      return /OWNER|EXECUTIVE|MANAGER|SUPERVISOR/.test(String(m.role || '').toUpperCase()) || m.isManager === true;
+    } catch(e){ return false; }
+  }
+  function meName(){ try { return (JSON.parse(localStorage.getItem('chat.me') || 'null') || {}).name || ''; } catch(e){ return ''; } }
 
   /* ---------- card overlay button ---------- */
   function btnHtml(vendor, id, hasImg){
@@ -46,7 +104,7 @@
     const i = String(id).replace(/'/g,'');
     const cls = hasImg ? 'kmimg-btn has' : 'kmimg-btn';
     const label = hasImg ? '✏️' : '📷';
-    const title = hasImg ? '사진 교체' : '사진 추가';
+    const title = hasImg ? '사진 교체 · 품번/바코드 수정' : '사진 추가 · 품번/바코드 수정';
     return '<button class="'+cls+'" title="'+title+'" onclick="event.stopPropagation();window.kmImg.openModal(\''+v+'\',\''+i+'\')">'+label+'</button>';
   }
 
@@ -112,9 +170,40 @@
   }
 
   /* ---------- save / delete ---------- */
+  async function saveFix(){
+    // 번호 칸이 바뀌었을 때만 쓴다. 반환: true = 저장함
+    if (!canFix() || !modalEl) return false;
+    const codeEl = modalEl.querySelector('#kmimg-code'), bcEl = modalEl.querySelector('#kmimg-bc');
+    if (!codeEl || !bcEl) return false;
+    const code = String(codeEl.value || '').trim(), bc = String(bcEl.value || '').replace(/[\s-]/g, '');
+    if (code === cur.code0 && bc === cur.bc0) return false;
+    if (bc && /\D/.test(bc)) throw new Error('바코드는 숫자만 넣어 주세요');
+    const st = bcState(bc);
+    if ((st === 'len' || st === 'bad') && !window.confirm(
+        (st === 'len' ? '바코드 자릿수가 맞지 않습니다 (' + bc.length + '자리 — 마지막 자리가 빠졌을 수 있습니다).' : '바코드 마지막 자리(검증 숫자)가 맞지 않습니다 — 한 자리 잘못 들어갔을 수 있습니다.')
+        + '\n그래도 이대로 저장할까요?')) throw new Error('저장 취소');
+    const rec = { barcode: bc, code: code || String(cur.id), by: meName(), ts: Date.now() };
+    await FB.set(FB.ref(FB.db, PATH + '/' + FIXKEY + '/' + cur.vendor + '/' + fbKey(cur.id)), rec);
+    if (!MAP[FIXKEY]) MAP[FIXKEY] = {};
+    if (!MAP[FIXKEY][cur.vendor]) MAP[FIXKEY][cur.vendor] = {};
+    MAP[FIXKEY][cur.vendor][fbKey(cur.id)] = rec;
+    applyAllFixes();
+    return true;
+  }
   async function save(){
-    if (!pending){ toast('먼저 사진을 선택/붙여넣기 하세요', true); return; }
     if (!cur.vendor || !cur.id){ toast('상품 정보 없음', true); return; }
+    if (!pending){
+      // 📷 사진 없이 품번·바코드만 고친 경우
+      setBusy(true);
+      try {
+        const did = await saveFix();
+        if (!did){ toast('바뀐 내용이 없습니다 — 사진을 고르거나 번호를 고쳐 주세요', true); return; }
+        if (typeof onChange === 'function') onChange();
+        closeModal(); toast('품번·바코드 저장됨 ✓');
+      } catch(e){ toast('저장 실패: ' + (e.message||e), true); }
+      finally { setBusy(false); }
+      return;
+    }
     setBusy(true);
     let finalUrl = '';
     try {
@@ -139,9 +228,10 @@
       // 로컬 즉시 반영(스냅샷 도착 전)
       if (!MAP[cur.vendor]) MAP[cur.vendor] = {};
       MAP[cur.vendor][fbKey(cur.id)] = finalUrl;
+      let fixed = false; try { fixed = await saveFix(); } catch(fe){ toast('사진은 저장, 번호는 저장 안 됨: ' + (fe.message||fe), true); }
       if (typeof onChange === 'function') onChange();
       closeModal();
-      toast('사진 저장됨 ✓');
+      toast(fixed ? '사진·번호 저장됨 ✓' : '사진 저장됨 ✓');
     } catch(e){
       toast('저장 실패: ' + (e.message||e), true);
     } finally {
@@ -185,7 +275,13 @@
       '.kmimg-row .primary{background:#1a5c3a;color:#fff;border-color:#1a5c3a}',
       '.kmimg-row .danger{background:#fff;color:#dc2626;border-color:#f3b4b4}',
       '.kmimg-hint{font-size:11px;color:#9ca3af;text-align:center;margin:2px 0 12px}',
-      '.kmimg-box.busy{opacity:.5;pointer-events:none}'
+      '.kmimg-box.busy{opacity:.5;pointer-events:none}',
+      '.kmimg-fix{border-top:1px solid #e5e7eb;margin:4px 0 10px;padding-top:10px}',
+      '.kmimg-fix label{display:block;font-size:11.5px;font-weight:800;color:#374151;margin:0 0 3px}',
+      '.kmimg-fix input{width:100%;padding:9px 10px;border-radius:8px;border:1px solid #d1d5db;font-size:15px;font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:.4px;margin-bottom:8px;box-sizing:border-box}',
+      '.kmimg-fix input:disabled{background:#f3f4f6;color:#6b7280}',
+      '.kmimg-bcst{font-size:11.5px;font-weight:700;margin:-4px 0 6px;min-height:15px}',
+      '.kmimg-bcst.ok{color:#15803d}.kmimg-bcst.bad{color:#b91c1c}.kmimg-bcst.len{color:#b45309}.kmimg-bcst.empty{color:#9ca3af}'
     ].join('');
     document.head.appendChild(style);
 
@@ -194,7 +290,7 @@
     modalEl.style.display = 'none';
     modalEl.innerHTML = [
       '<div class="kmimg-box" id="kmimg-box">',
-      '  <div class="kmimg-title">상품 사진 추가</div>',
+      '  <div class="kmimg-title">사진 · 품번 · 바코드</div>',
       '  <div class="kmimg-sub" id="kmimg-prod"></div>',
       '  <div class="kmimg-preview" id="kmimg-preview">미리보기 — 사진을 고르거나 붙여넣기</div>',
       '  <div class="kmimg-row">',
@@ -206,6 +302,13 @@
       '    <button id="kmimg-url-go" style="flex:0 0 64px">가져오기</button>',
       '  </div>',
       '  <div class="kmimg-hint">또는 이 창에서 <b>Ctrl+V</b> 로 사진 붙여넣기</div>',
+      '  <div class="kmimg-fix" id="kmimg-fix">',
+      '    <label for="kmimg-code">벤더 품번 (Item #)</label>',
+      '    <input id="kmimg-code" type="text" autocomplete="off" autocapitalize="characters">',
+      '    <label for="kmimg-bc">바코드 (풀바코드 · 스캐너로 찍어도 됩니다)</label>',
+      '    <input id="kmimg-bc" type="text" inputmode="numeric" autocomplete="off" placeholder="예: 8801043014144">',
+      '    <div class="kmimg-bcst empty" id="kmimg-bcst"></div>',
+      '  </div>',
       '  <div class="kmimg-row">',
       '    <button id="kmimg-del" class="danger" style="flex:0 0 64px">삭제</button>',
       '    <button id="kmimg-cancel">취소</button>',
@@ -225,6 +328,11 @@
     $('kmimg-url-go').onclick = function(){ setPendingFromUrl($('kmimg-url').value); };
     $('kmimg-url').onkeydown  = function(e){ if (e.key === 'Enter'){ e.preventDefault(); setPendingFromUrl($('kmimg-url').value); } };
     $('kmimg-save').onclick   = save;
+    $('kmimg-bc').oninput     = paintBc;
+    // 스캐너는 숫자를 치고 Enter 를 보낸다 — 창이 닫히거나 사진 붙여넣기로 새지 않게 여기서 멈춘다
+    $('kmimg-bc').onkeydown   = function(e){ if (e.key === 'Enter'){ e.preventDefault(); paintBc(); } };
+    $('kmimg-bc').addEventListener('paste', function(e){ e.stopPropagation(); });
+    $('kmimg-code').addEventListener('paste', function(e){ e.stopPropagation(); });
     $('kmimg-del').onclick    = del;
     $('kmimg-cancel').onclick = closeModal;
     modalEl.addEventListener('click', function(e){ if (e.target === modalEl) closeModal(); });
@@ -261,16 +369,33 @@
     const box = modalEl.querySelector('#kmimg-box');
     if (box) box.classList.toggle('busy', !!b);
   }
+  function paintBc(){
+    if (!modalEl) return;
+    const el = modalEl.querySelector('#kmimg-bc'), st = modalEl.querySelector('#kmimg-bcst');
+    const s = bcState(el.value);
+    st.className = 'kmimg-bcst ' + s;
+    st.textContent = s === 'ok' ? '✓ 자릿수·검증 숫자 맞음' : s === 'bad' ? '✗ 마지막 자리(검증 숫자)가 맞지 않습니다' : s === 'len' ? '△ 자릿수가 맞지 않습니다 — 마지막 자리 확인 (지금 ' + String(el.value).replace(/\D/g,'').length + '자리)' : '바코드 없음';
+  }
   function openModal(vendor, id){
     ensureModal();
-    cur = { vendor: vendor, id: id, name: '' };
+    cur = { vendor: vendor, id: id, name: '', code0: '', bc0: '' };
     pending = null;
     const sub = modalEl.querySelector('#kmimg-prod');
     let nm = '';
     try {
-      const v = (window.VENDORS && window.VENDORS[vendor]);
+      const v = vend(vendor);
       const prod = v && v.products && v.products.find(function(p){ return String(p.id) === String(id); });
-      if (prod) nm = (prod.name || prod.nameKr || '') + '  ·  #' + id;
+      if (prod){
+        nm = (prod.name || prod.nameKr || '') + '  ·  #' + (prod.vcode || id);
+        cur.code0 = String(prod.vcode || id); cur.bc0 = String(prod.barcode || '');
+      } else { cur.code0 = String(id); }
+    } catch(e){}
+    try {
+      const ok = canFix(), cEl = modalEl.querySelector('#kmimg-code'), bEl = modalEl.querySelector('#kmimg-bc');
+      cEl.value = cur.code0; bEl.value = cur.bc0; cEl.disabled = !ok; bEl.disabled = !ok;
+      const f = fixOf(vendor, id);
+      modalEl.querySelector('#kmimg-fix').title = f ? ('마지막 수정: ' + (f.by || '') + ' · ' + new Date(f.ts || 0).toLocaleDateString()) : '';
+      paintBc();
     } catch(e){}
     sub.textContent = nm || ('#' + id);
     modalEl.querySelector('#kmimg-url').value = '';
@@ -303,5 +428,6 @@
     } catch(e){ if (isErr) alert(msg); }
   }
 
-  window.kmImg = { init:init, subscribe:subscribe, get:get, btnHtml:btnHtml, openModal:openModal };
+  window.kmImg = { init:init, subscribe:subscribe, get:get, btnHtml:btnHtml, openModal:openModal,
+                  fix:fixOf, bcState:bcState, applyFixTo:applyFixTo, fbKey:fbKey };
 })();

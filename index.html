@@ -20,7 +20,7 @@
 <script src="hub.js?v=20261207b"></script>
 <script src="recv.js?v=8"></script>
 <script src="order-log.js?v=1"></script>
-<script src="product-images.js?v=20260726a"></script>
+<script src="product-images.js?v=20261215a"></script>
 <script>
 /* URL ?branch=<ID> override — set by vendor-order-center.html so this app
    loads the right per-branch cart regardless of whatever km_branch the device
@@ -448,7 +448,7 @@ input { font-family:inherit; }
   </div>
 </div>
 
-<script src="products.js?v=20261214d"></script>
+<script src="products.js?v=20261215a"></script>
 <script src="pulmuone_products.js?v=20261011"></script>
 <script>
 // 🟢 2026-10-28 사장님: "남대문 안의 풀무원 코너는 그대로 두고, 밖으로도 빼서 하나의 벤더로 따로 오더할 수 있게 — 해태 밑에"
@@ -1023,7 +1023,7 @@ function openPd(vendorId, productId){
   const rows = [];
   if (p.brand)    rows.push('<tr><td class="label">' + pdLbl('브랜드','Brand','Marca') + '</td><td class="value">' + pdEsc(p.brand) + '</td></tr>');
   if (p.category) rows.push('<tr><td class="label">' + pdLbl('카테고리','Category','Categoría') + '</td><td class="value">' + pdEsc(p.category) + '</td></tr>');
-  rows.push('<tr><td class="label">' + pdLbl('품번','Item #','Código') + '</td><td class="value code">#' + pdEsc(p.id) + '</td></tr>');
+  rows.push('<tr><td class="label">' + pdLbl('품번','Item #','Código') + '</td><td class="value code">#' + pdEsc(p.vcode || p.id) + '</td></tr>');
   if (p.size)     rows.push('<tr><td class="label">' + pdLbl('팩 사이즈','Pack Size','Tamaño') + '</td><td class="value">' + pdEsc(p.size) + '</td></tr>');
   if (p.packSize) rows.push('<tr><td class="label">' + pdLbl('팩 사이즈','Pack Size','Tamaño') + '</td><td class="value">' + pdEsc(p.packSize) + '</td></tr>');
   if (p.minOrder) rows.push('<tr><td class="label">' + pdLbl('최소 주문','Min Order','Pedido mín.') + '</td><td class="value">' + pdEsc(p.minOrder) + '</td></tr>');
@@ -1032,6 +1032,8 @@ function openPd(vendorId, productId){
   // 🆕 신상품 소개서 정보 (seoul_new.js) — 오더 참고용
   const _pdRow = (ko,en,es,val,style) => rows.push('<tr><td class="label">' + pdLbl(ko,en,es) + '</td><td class="value"' + (style?' style="'+style+'"':'') + '>' + pdEsc(val) + '</td></tr>');
   if (p.eaPrice)   _pdRow('낱개 원가 (EA)','Unit cost (EA)','Costo unidad', '$' + Number(p.eaPrice).toFixed(2) + (p.casePrice ? '  ·  ' + pdLbl('1박스','case','caja') + ' $' + Number(p.casePrice).toFixed(2) + (p.caseQty ? ' (' + p.caseQty + ')' : '') : ''), 'color:var(--red);font-weight:700');
+  if (!p.eaPrice && p.casePrice) _pdRow('1박스 가격','Case price','Precio caja', '$' + Number(p.casePrice).toFixed(2) + (p.caseQty > 1 ? '  ·  ' + pdLbl('낱개','each','unidad') + ' $' + (Number(p.casePrice) / p.caseQty).toFixed(2) + ' (' + p.caseQty + ')' : ''), 'color:var(--red);font-weight:700');
+  if (p.caseCode)  _pdRow('박스 바코드','Case barcode','Cód. caja', p.caseCode);
   if (p.srp)       _pdRow('권장 판매가 (SRP)','Suggested retail','Precio sugerido', '$' + Number(p.srp).toFixed(2));
   if (p.pallet)    _pdRow('팔레트 (CS)','CS / pallet','CS / paleta', p.pallet);
   if (p.origin)    _pdRow('원산지','Origin','Origen', p.origin);
@@ -1486,7 +1488,9 @@ function buildTilesHtml(v, products){
     const imgHtml = _effImg ? `<img src="${_effImg}" loading="lazy" alt="${p.name}" onerror="this.parentElement.innerHTML='<div class=no-img>&#128230;</div>'">` : '<div class="no-img">&#128230;</div>';
     const _imgBtn = window.kmImg ? window.kmImg.btnHtml(state.vendor, p.id, !!_effImg) : '';
     const priceHtml = p.price ? `<div class="price">$${p.price.toFixed(2)}</div>`
-      : (p.eaPrice ? `<div class="price" style="font-size:11px">EA $${Number(p.eaPrice).toFixed(2)}${p.srp ? ' · SRP $' + Number(p.srp).toFixed(2) : ''}</div>` : '');
+      : (p.eaPrice ? `<div class="price" style="font-size:11px">EA $${Number(p.eaPrice).toFixed(2)}${p.srp ? ' · SRP $' + Number(p.srp).toFixed(2) : ''}</div>`
+      // 📦 2026-12-15 박스가만 있는 벤더(OCM 카탈로그) — 박스가와 낱개 환산가를 같이 보여 준다
+      : (p.casePrice ? `<div class="price" style="font-size:11px">CS $${Number(p.casePrice).toFixed(2)}${p.caseQty > 1 ? ' · EA $' + (Number(p.casePrice) / p.caseQty).toFixed(2) : ''}</div>` : ''));
     const newBadge = p.isNew ? '<span class="new-badge">NEW</span>' : '';
     const brandHtml = p.brand ? `<div class="brand">${p.brand}</div>` : '';
     const riskCls = p.riskVerdict === 'SAFE' ? 'safe' : (p.riskVerdict === '수입불가' ? 'blocked' : (p.riskVerdict === '주의' ? 'caution' : ''));
@@ -1610,7 +1614,7 @@ function buildTilesHtml(v, products){
         <div class="name">${p.name || p.nameKr}${recBadges}</div>
         ${recTools}
         ${krHtml}
-        <div class="meta"><span class="code">#${p.id}</span> · ${p.size || '-'}</div>
+        <div class="meta"><span class="code">#${p.vcode || p.id}</span> · ${p.size || '-'}</div>
         ${barcodeHtml}
         ${brandHtml}
         ${priceHtml}

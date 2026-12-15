@@ -449,7 +449,7 @@ input { font-family:inherit; }
 </div>
 
 <script src="products.js?v=20261215f"></script>
-<script src="vendor_barcodes.js?v=20261215e"></script>
+<script src="vendor_barcodes.js?v=20261215f"></script>
 <script src="pulmuone_products.js?v=20261011"></script>
 <script>
 // 🟢 2026-10-28 사장님: "남대문 안의 풀무원 코너는 그대로 두고, 밖으로도 빼서 하나의 벤더로 따로 오더할 수 있게 — 해태 밑에"
@@ -1444,6 +1444,9 @@ let _browseIO = null;
 function _moreLabel(){ return currentLang==='es'?'Ver más':(currentLang==='en'?'Show more':'더 보기'); }
 
 function browseTilesHtml(v, all){
+  // 🔢 2026-12-15 품번↔바코드 표를 첫 화면에서도 얹는다 — 전에는 '더 보기'(loadMoreBrowse) 때만 얹어서
+  //   품목이 적은 벤더(이스턴와인 등)는 표에 바코드가 있어도 칸에 안 나왔다.
+  try { if (window.kmVbc) window.kmVbc.applyVendor(state.vendor); } catch(e){}
   // 필터(벤더/카테고리/검색)가 바뀌면 처음부터 다시 보여준다.
   const sig = state.vendor + '|' + state.category + '|' + state.search;
   if (sig !== _browseSig){ _browseSig = sig; _browseLimit = BROWSE_PAGE_SIZE; }

@@ -20,6 +20,9 @@
        ③ 본인 지점이 아닌 곳에서 수량을 넣으려 하면 먼저 한 번 묻는다 (10분 동안 유효)
      매니저·임원이 다른 지점 주문을 대신 넣는 것은 그대로 된다 — 다만 '모르고' 넣을 수는 없게 한다. */
   var IDLE_MS = 10 * 60 * 1000;
+  // 열쇠 이름을 바꾸면 이미 열려 있는 모든 창이 한 번 다시 로그인 지점으로 맞춰진다.
+  // (12/15: 창을 안 닫고 쓰던 기기에 예전 표시가 남아 펨브록이 계속 떴다 → 2 로 올림)
+  var HOMED_KEY = 'km_branch_homed2';
   var NAMES = { MIAMI:'마이애미', PEMBROKE_PINES:'펨브로크 파인즈', HOLLYWOOD:'할리우드', CORAL_SPRINGS:'코럴 스프링스', LASOLAS:'라스올라스', WEST_PALM:'웨스트 팜' };
   function normBranch(x){
     var b = String(x || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
@@ -45,14 +48,14 @@
   function stamp(){ try { localStorage.setItem('km_branch_seen', String(Date.now())); } catch(_){} }
   try {
     var url = new URLSearchParams(location.search).get('branch') || '';
-    var homed = sessionStorage.getItem('km_branch_homed') === '1';
+    var homed = sessionStorage.getItem(HOMED_KEY) === '1';
     var last = seen(), idle = !last || (Date.now() - last > IDLE_MS);
     var b = kmHomeBranchPick(meBranch(), url, homed, idle);
     if (b) {
       if (localStorage.getItem('km_branch') !== b) localStorage.setItem('km_branch', b);
-      sessionStorage.setItem('km_branch_homed', '1');
+      sessionStorage.setItem(HOMED_KEY, '1');
     } else if (url) {
-      sessionStorage.setItem('km_branch_homed', '1');   // 링크로 지점을 지정해 들어온 경우 — 이 창에서는 그 지점 유지
+      sessionStorage.setItem(HOMED_KEY, '1');   // 링크로 지점을 지정해 들어온 경우 — 이 창에서는 그 지점 유지
     }
     stamp();
   } catch(e){}

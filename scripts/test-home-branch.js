@@ -4,13 +4,13 @@ const fs=require('fs'),path=require('path'),assert=require('assert');
 const root=path.join(__dirname,'..');
 const src=fs.readFileSync(path.join(root,'home-branch.js'),'utf8');
 function run(me,km,search,homed,seenAgoMin){
-  const ls={}, ss={}; if(me) ls['chat.me']=JSON.stringify(me); if(km) ls['km_branch']=km; if(homed) ss['km_branch_homed']='1';
+  const ls={}, ss={}; if(me) ls['chat.me']=JSON.stringify(me); if(km) ls['km_branch']=km; if(homed) ss['km_branch_homed2']='1';
   if(seenAgoMin!==undefined) ls['km_branch_seen']=String(Date.now()-seenAgoMin*60000);
   const st=o=>({getItem:k=>(k in o?o[k]:null),setItem:(k,v)=>{o[k]=String(v)}});
   const window={};
   const document={readyState:'loading',addEventListener(){} };
   new Function('window','localStorage','sessionStorage','location','URLSearchParams','document',src)(window,st(ls),st(ss),{search:search||''},URLSearchParams,document);
-  return {km:ls['km_branch']||'',homed:ss['km_branch_homed']||'',pick:window.kmHomeBranchPick,other:window.kmOtherBranch,seen:ls['km_branch_seen']};
+  return {km:ls['km_branch']||'',homed:ss['km_branch_homed2']||'',pick:window.kmHomeBranchPick,other:window.kmOtherBranch,seen:ls['km_branch_seen']};
 }
 let r=run({name:'B.H.K',role:'EXECUTIVE',branch:'HOLLYWOOD'},'CORAL_SPRINGS');
 assert.equal(r.km,'HOLLYWOOD','신고 재현: 기기에 코럴이 남아 있어도 로그인 지점(할리우드)으로 연다');

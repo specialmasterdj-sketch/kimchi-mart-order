@@ -1,4 +1,4 @@
-const CACHE_NAME = 'km-order-v236';   // 🔴 주소로 넘어온 다른 지점도 직접 고른 게 아니면 로그인 지점으로 (2026-12-15)
+const CACHE_NAME = 'km-order-v237';   // 🖼 와롱 주문 화면: 카탈로그 칸 그림 → 상품 사진 + 글자 카드, 이름·규격·바코드 채움 (2026-12-15)
 // 이미지 전용 캐시. v2 = 이전 버전(v1)이 외부 Wismettac 이미지를 no-cors 로
 // 가로채 캐시했던 깨진 opaque/error 응답을 전부 폐기하기 위해 이름을 올림.
 const IMG_CACHE = 'km-order-img-v2';

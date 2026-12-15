@@ -51,14 +51,19 @@
   .card:active{transform:scale(0.98)}
   .card.has-qty{box-shadow:0 0 0 2px var(--red),0 1px 3px rgba(0,0,0,.08)}
   .card .new-badge{position:absolute;top:6px;left:6px;background:#ff9800;color:#fff;font-size:9px;font-weight:800;padding:2px 6px;border-radius:10px;z-index:2;letter-spacing:.3px}
-  .pimg{width:100%;aspect-ratio:340/460;object-fit:contain;background:#fff;padding:0}
+  /* 🖼 2026-12-15 사장님: "한미·CJ 주문앱을 OCM·리브로스 스타일로 — 너무 엉성해."
+     카탈로그 칸을 통째로 오린 그림(품명·바코드가 같이 찍힘) 대신 상품 사진만 오려 낸 것(images/*_p/)을 쓰고,
+     품명·품번·규격·바코드는 글자로 보여 준다. 사진을 못 오린 몇 칸만 예전 칸 그림(.cell)으로 남는다. */
+  .pimg{width:100%;aspect-ratio:1/1;object-fit:contain;background:#fff;padding:10px;box-sizing:border-box}
+  .pimg.cell{aspect-ratio:340/460;padding:0}
   .pbody{padding:7px 9px 8px;display:flex;flex-direction:column;flex:1}
   /* 사진을 갈아 끼운 칸에만 붙는 글자줄 — 카탈로그 칸 그림에 인쇄돼 있던 정보를 대신한다 */
   .swaptxt{margin:-2px 0 5px;line-height:1.25}
-  .swaptxt .st-name{font-size:11.5px;font-weight:700;color:#1f2937;word-break:break-word}
+  .swaptxt .st-name{font-size:12.5px;font-weight:800;color:#111827;word-break:break-word;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .swaptxt .st-kr{font-size:11px;color:#4b5563;word-break:break-word}
   .swaptxt .st-meta{font-size:10px;color:#6b7280;margin-top:1px}
-  .swaptxt .st-meta b{color:#1a5c3a}
+  .swaptxt .st-meta b{color:var(--red,#C8352A)}
+  .swaptxt .st-meta.bc{font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:.3px}
   .pname{font-size:11.5px;font-weight:700;line-height:1.3;color:#222;margin-bottom:3px;min-height:30px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .pmeta{font-size:10px;color:#888;margin-bottom:3px;line-height:1.3}
   .pmeta .code{color:var(--red);font-weight:700}
@@ -249,8 +254,8 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="hanmi_products.js"></script>
-<script src="cj_products.js"></script>
+<script src="hanmi_products.js?v=20261215a"></script>
+<script src="cj_products.js?v=20261215a"></script>
 <script>window.KM_PC_ONLY = 1;</script><script src="recommend.js?v=20261206c"></script>
 <!-- 🏬 헐리우드 경유 품목 (2026-09-19) -->
 <script src="home-branch.js?v=20261213a"></script>
@@ -258,7 +263,7 @@
 <!-- 🔁 입고·매입가·주문·판매 띠 + 주문 기록 (2026-10-08) — 리브·오더센터와 같은 모듈 -->
 <script src="recv.js?v=7"></script>
 <script src="order-log.js?v=1"></script>
-<script src="product-images.js?v=20261215b"></script>
+<script src="product-images.js?v=20261215c"></script>
 <script>
 // Recommended-products filter state — toggled from a chip above the grid.
 let REC_FILTER_ON = false;
@@ -672,14 +677,14 @@ function render(){
       '<div class="swaptxt">' +
         '<div class="st-name">' + esc(p.name || p.nameKr || '') + '</div>' +
         (p.nameKr ? '<div class="st-kr">' + esc(p.nameKr) + '</div>' : '') +
-        '<div class="st-meta"><b>#' + esc(p.id) + '</b>' + (p.packSize ? ' · ' + esc(p.packSize) : '') + '</div>' +
-        ((p.barcodeDisplay || p.barcode) ? '<div class="st-meta">📶 ' + esc(p.barcodeDisplay || p.barcode) + '</div>' : '') +
+        '<div class="st-meta"><b>#' + esc(p.vcode || p.id) + '</b>' + (p.packSize ? ' · ' + esc(p.packSize) : '') + '</div>' +
+        (p.barcode ? '<div class="st-meta bc">📶 ' + esc(p.barcode) + '</div>' : '') +
       '</div>'
     ) : '';
     return (
       '<div class="card ' + (anyQty?'has-qty':'') + recRing + '" onclick="openPd(\''+p.detailId+'\')">' +
         (p.brand === 'CJ' ? '<span class="new-badge" style="background:#C8352A">CJ</span>' : '') +
-        '<img class="pimg" src="' + esc(_vimg) + '" loading="lazy" onerror="this.style.visibility=\'hidden\';this.style.background=\'#f0f0f0\'">' + _ibtn +
+        '<img class="pimg' + ((!_uimg && /^images\/(hanmi|cj)\//.test(p.image || '')) ? ' cell' : '') + '" src="' + esc(_vimg) + '" loading="lazy" onerror="this.style.visibility=\'hidden\';this.style.background=\'#f0f0f0\'">' + _ibtn +
         '<div class="pbody" style="padding:6px 8px">' +
           _txt +
           recTools +
@@ -1149,6 +1154,7 @@ if (window.kmRecv){
 if (window.kmImg){
   const storage = getStorage(app);
   window.kmImg.init({ db, ref, set, onValue, remove, storage, sRef, uploadBytes, getDownloadURL });
+  try { window.kmImg.register('wang', PRODUCTS); } catch(e){}   // 🔢 ✏️ 품번·바코드 정정이 이 페이지 목록에도 얹히게
   window.kmImg.subscribe(() => { try { if (typeof render === 'function') render(); } catch(e){} });
 }
 

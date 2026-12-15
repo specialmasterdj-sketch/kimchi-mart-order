@@ -222,7 +222,7 @@
 <!-- 🏬 헐리우드 경유 품목 (2026-09-19) -->
 <script src="home-branch.js?v=20261213a"></script>
 <script src="hub.js?v=20261207b"></script>
-<script src="product-images.js?v=20261215b"></script>
+<script src="product-images.js?v=20261215c"></script>
 <script>
 // Recommended-products filter state — toggled from a chip above the grid.
 let REC_FILTER_ON = false;
@@ -1087,6 +1087,7 @@ if (window.kmHub){
 if (window.kmImg){
   const storage = getStorage(app);
   window.kmImg.init({ db, ref, set, onValue, remove, storage, sRef, uploadBytes, getDownloadURL });
+  try { window.kmImg.register('wismettac', PRODUCTS); } catch(e){}   // 🔢 ✏️ 품번·바코드 정정이 이 페이지 목록에도 얹히게
   window.kmImg.subscribe(() => { try { if (typeof render === 'function') render(); } catch(e){} });
 }
 

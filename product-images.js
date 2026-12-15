@@ -51,7 +51,10 @@
          고친 품번은 p.vcode 로 얹어 화면과 주문서에 보여 준다.
      고친 값은 Claude 가 주기적으로 products.js 에 옮겨 적는다(그때 _fix 항목은 지워도 된다). */
   const FIXKEY = '_fix';
-  function vend(v){ try { return (typeof VENDORS !== 'undefined' && VENDORS[v]) || (window.VENDORS && window.VENDORS[v]) || null; } catch(e){ return null; } }
+  // 벤더 전용 페이지(한미·리브로스·위스메텍)는 VENDORS 가 없고 자기 PRODUCTS 배열만 있다 — register 로 알려 준다
+  const REG = {};
+  function register(vendor, products){ if (vendor && products) { REG[vendor] = { products: products }; applyAllFixes(); } }
+  function vend(v){ try { return REG[v] || (typeof VENDORS !== 'undefined' && VENDORS[v]) || (window.VENDORS && window.VENDORS[v]) || null; } catch(e){ return null; } }
   function fixOf(vendor, id){ try { const f = MAP[FIXKEY] && MAP[FIXKEY][vendor] && MAP[FIXKEY][vendor][fbKey(id)]; return (f && typeof f === 'object') ? f : null; } catch(e){ return null; } }
   /** 바코드 상태: 'empty' | 'ok'(12·13자리, 검증 자릿수 맞음) | 'len'(자릿수 이상) | 'bad'(검증 자릿수 틀림) */
   function bcState(s){
@@ -87,6 +90,7 @@
       const F = MAP[FIXKEY] || {};
       const names = {}; Object.keys(F).forEach(function(v){ names[v] = 1; });
       try { if (typeof VENDORS !== 'undefined') Object.keys(VENDORS).forEach(function(v){ names[v] = 1; }); } catch(e){}
+      Object.keys(REG).forEach(function(v){ names[v] = 1; });
       Object.keys(names).forEach(function(v){ const o = vend(v); if (o && o.products) applyFixTo(o.products, F[v] || null); });
     } catch(e){ console.warn('[kmImg] fix apply', e); }
   }
@@ -519,6 +523,6 @@
     } catch(e){ if (isErr) alert(msg); }
   }
 
-  window.kmImg = { init:init, subscribe:subscribe, get:get, btnHtml:btnHtml, openModal:openModal,
+  window.kmImg = { init:init, subscribe:subscribe, register:register, get:get, btnHtml:btnHtml, openModal:openModal,
                   fix:fixOf, bcState:bcState, bcNorm:bcNorm, applyFixTo:applyFixTo, fbKey:fbKey };
 })();

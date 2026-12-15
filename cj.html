@@ -53,7 +53,11 @@
   .card:active{transform:scale(0.98)}
   .card.has-qty{box-shadow:0 0 0 2px var(--red),0 1px 3px rgba(0,0,0,.08)}
   .card .new-badge{position:absolute;top:6px;left:6px;background:#ff9800;color:#fff;font-size:9px;font-weight:800;padding:2px 6px;border-radius:10px;z-index:2;letter-spacing:.3px}
-  .pimg{width:100%;aspect-ratio:340/460;object-fit:contain;background:#fff;padding:0}
+  /* 🖼 2026-12-15 사장님: "한미·CJ 주문앱을 OCM·리브로스 스타일로 — 너무 엉성해."
+     카탈로그 칸을 통째로 오린 그림(품명·바코드가 같이 찍힘) 대신 상품 사진만 오려 낸 것(images/*_p/)을 쓰고,
+     품명·품번·규격·바코드는 글자로 보여 준다. 사진을 못 오린 몇 칸만 예전 칸 그림(.cell)으로 남는다. */
+  .pimg{width:100%;aspect-ratio:1/1;object-fit:contain;background:#fff;padding:10px;box-sizing:border-box}
+  .pimg.cell{aspect-ratio:340/460;padding:0}
   .pbody{padding:7px 9px 8px;display:flex;flex-direction:column;flex:1}
   .pname{font-size:11.5px;font-weight:700;line-height:1.3;color:#222;margin-bottom:3px;min-height:30px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .pmeta{font-size:10px;color:#888;margin-bottom:3px;line-height:1.3}
@@ -218,7 +222,7 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="cj_products.js"></script>
+<script src="cj_products.js?v=20261215a"></script>
 <script>
 /* CJ catalog — products loaded from hanmi_products.js (generated from PDF). */
 const _HANMI_RAW = (window.CJ_PRODUCTS || []);
@@ -542,11 +546,12 @@ function render(){
     return (
       '<div class="card ' + (anyQty?'has-qty':'') + '" onclick="openPd(\''+p.detailId+'\')">' +
         (p.isNew ? '<span class="new-badge">NEW</span>' : '') +
-        '<img class="pimg" src="' + esc(p.image) + '" loading="lazy" onerror="this.style.visibility=\'hidden\';this.style.background=\'#f0f0f0\'">' +
+        '<img class="pimg' + (/^images\/(hanmi|cj)\//.test(p.image || '') ? ' cell' : '') + '" src="' + esc(p.image) + '" loading="lazy" onerror="this.style.visibility=\'hidden\';this.style.background=\'#f0f0f0\'">' +
         '<div class="pbody">' +
           '<div class="pname" title="' + esc(p.name) + '">' + esc(p.name) + '</div>' +
+          (p.nameKr ? '<div class="pmeta" style="color:#4b5563;font-size:11px">' + esc(p.nameKr) + '</div>' : '') +
           '<div class="pmeta"><span class="code">#' + esc(p.id) + '</span> · ' + esc(p.packSize||'-') + '</div>' +
-          (p.barcodeDisplay ? '<div class="pmeta" style="font-family:monospace;font-size:9.5px;color:#666">' + esc(p.barcodeDisplay) + '</div>' : '') +
+          (p.barcode ? '<div class="pmeta" style="font-family:monospace;font-size:9.5px;color:#666">📶 ' + esc(p.barcode) + '</div>' : '') +
           (p.brand ? '<div class="pbrand">' + esc(p.brand) + '</div>' : '') +
           ((typeof VelaStock !== 'undefined' && VelaStock.badgeHtml(p)) ? '<div style="margin:2px 0 4px">' + VelaStock.badgeHtml(p) + '</div>' : '') +
           '<div class="qrow" onclick="event.stopPropagation()">' +

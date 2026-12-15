@@ -30,6 +30,15 @@ assert.equal(K.bcNorm('0020914818072'),'020914818072','EAN-13 로 읽힌 UPC 는
 assert.equal(K.bcNorm('8801043014144'),'8801043014144'); assert.equal(K.bcNorm(' 8801-043 014144 '),'8801043014144');
 assert(src.includes("if (bcState(d) !== 'ok') return false;"),'검증 숫자가 맞는 값만 받는다');
 assert(/function closeModal\(\)\{ stopScan\(\);/.test(src),'창을 닫으면 카메라도 끈다');
-for(const f of ['index.html','hanmi.html','namdaemun.html','rheebros.html','wismettac.html']) assert(fs.readFileSync(path.join(root,f),'utf8').includes('product-images.js?v=20261215b'),f);
+for(const f of ['index.html','hanmi.html','namdaemun.html','rheebros.html','wismettac.html']) assert(fs.readFileSync(path.join(root,f),'utf8').includes('product-images.js?v=20261215c'),f);
 const idx=fs.readFileSync(path.join(root,'index.html'),'utf8'); assert(idx.includes('#${p.vcode || p.id}')&&idx.includes('pdEsc(p.vcode || p.id)'),'고친 품번을 카드·상세에 보여 준다');
+// 벤더 전용 페이지: register 한 목록에도 정정이 얹힌다
+assert.equal(typeof K.register,'function');
+for(const [f,v] of [['hanmi.html','wang'],['rheebros.html','rhee_full'],['wismettac.html','wismettac']]) assert(fs.readFileSync(path.join(root,f),'utf8').includes("window.kmImg.register('"+v+"', PRODUCTS)"),f);
+// 🖼 한미·CJ: 카탈로그 칸 그림 대신 상품 사진만 오려 낸 것을 쓴다 (2026-12-15)
+for(const [fn,v] of [['hanmi_products.js','hanmi'],['cj_products.js','cj']]){
+  const s=fs.readFileSync(path.join(root,fn),'utf8'); const m=s.match(new RegExp('"image":"images/'+v+'_p/[^"]+"','g'))||[];
+  assert(m.length>250,fn+' 깨끗한 사진 수 '+m.length);
+  for(const x of m.slice(0,40)) assert(fs.existsSync(path.join(root,x.slice(9,-1))),x);
+}
 console.log('product-fix OK');

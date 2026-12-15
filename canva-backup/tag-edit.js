@@ -76,6 +76,18 @@
   #teCtx button:hover{background:#f1f5f9}
   #teSFab{position:fixed;left:14px;bottom:66px;z-index:900;background:#7c3aed;color:#fff;border:0;border-radius:999px;padding:12px 18px;font:800 15px system-ui;box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer}
   .te-sheet-wrap{background:#e2e8f0;padding:14px;border-radius:10px;max-height:62vh;overflow:auto}
+  .te-shbar{display:flex;gap:8px;align-items:center;margin:0 0 8px}
+  .te-shbar input{flex:1;font:800 16px system-ui;padding:9px 10px;border:1px solid #cbd5e1;border-radius:8px}
+  .te-shbar span{font:600 12px system-ui;color:#16a34a;white-space:nowrap}
+  #teShBox{margin:8px 0;background:#f1f5f9;border-radius:10px;padding:8px;max-height:46vh;overflow:auto}
+  .te-shlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
+  .te-shit{background:#fff;border:2px solid #e2e8f0;border-radius:10px;padding:9px}
+  .te-shit.on{border-color:#7c3aed}
+  .te-shit .nm{font:800 15px system-ui;margin-bottom:3px}
+  .te-shit .mt{font:500 12px system-ui;color:#64748b;margin-bottom:7px}
+  .te-shit .bt{display:flex;gap:5px;flex-wrap:wrap}
+  .te-shit button{border:0;border-radius:7px;padding:7px 9px;font:700 13px system-ui;cursor:pointer;background:#e5e7eb}
+  .te-shit button[data-open]{background:#7c3aed;color:#fff}
   .te-pg{position:relative;background:#fff;margin:0 auto 14px;box-shadow:0 2px 10px rgba(0,0,0,.2)}
   .te-pg .it{position:absolute;outline:1px dashed #94a3b8}
   .te-pg .it img{width:100%;height:100%;display:block}
@@ -138,7 +150,8 @@
   ldlg.innerHTML = `<div class="te-box" style="width:min(900px,100%)">
     <div class="te-hd"><b>🏷️ 고친 가격표</b><select id="teLBr">${brOpts(TBR)}</select><button class="te-x" onclick="document.getElementById('teLDlg').classList.remove('show')">×</button></div>
     <div class="te-lhd"><button onclick="tePickAll(true)">✔ 모두 고르기</button><button onclick="tePickAll(false)">✕ 모두 빼기</button>
-      <button class="pr" onclick="tePrintPicked()">🖨️ 고른 것 인쇄 (<span id="tePN">0</span>장, 실제 크기)</button></div>
+      <button class="pr" onclick="tePrintPicked()">🖨️ 고른 것 인쇄 (<span id="tePN">0</span>장, 실제 크기)</button>
+      <button style="background:#7c3aed;color:#fff" onclick="tePickToSheet()">📋 고른 것 → 인쇄 페이지에 담기</button></div>
     <div class="te-tip">카드를 눌러 고르기 · '열기' 로 다시 고치기 · 인쇄는 원래 가격표 크기 그대로 종이에 빽빽하게</div>
     <div class="te-list" id="teList"></div></div>`;
   document.body.appendChild(ldlg);
@@ -1126,7 +1139,34 @@
 
   // ---------- 인쇄 페이지 만들기: 가격표 한 장씩 복사해서 한 페이지에 모아 인쇄 ----------
   let SHEET = JSON.parse(localStorage.getItem('kmTagSheet') || '[]');   // [{ d, p, c, key }]
-  const saveSheet = () => { localStorage.setItem('kmTagSheet', JSON.stringify(SHEET)); updSheetN(); };
+  // 인쇄 페이지 보관함: 만든 인쇄 페이지는 자동 저장 → 다시 열기·고치기·새로 만들기 (지점별, 모든 기기에서 보임)
+  const SH_PATH = 'price-tag-sessions/tag-sheets';
+  let SHEET_ID = localStorage.getItem('kmTagSheetId') || '', SHEET_NAME = localStorage.getItem('kmTagSheetName') || '';
+  let SHEETS = {}, SH_T = null;
+  const shDate = t => { const d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); };
+  const newSheetName = () => { const d = new Date(); return `${BR_NAME[TBR]} ${d.getMonth() + 1}/${d.getDate()} 인쇄 #${Object.keys(SHEETS).length + 1}`; };
+  const saveSheet = () => {
+    localStorage.setItem('kmTagSheet', JSON.stringify(SHEET)); updSheetN();
+    clearTimeout(SH_T); SH_T = setTimeout(pushSheet, 600);   // 고칠 때마다 자동 저장
+  };
+  async function pushSheet(extra) {
+    if (!SHEET.length && !SHEET_ID) return;
+    if (!SHEET_ID) { SHEET_ID = Date.now().toString(36); localStorage.setItem('kmTagSheetId', SHEET_ID); }
+    if (!SHEET_NAME) { SHEET_NAME = newSheetName(); localStorage.setItem('kmTagSheetName', SHEET_NAME); }
+    const old = SHEETS[SHEET_ID] || {};
+    const body = Object.assign({ name: SHEET_NAME, items: SHEET, n: SHEET.length, br: TBR, by: ME.name || '?', at: Date.now(), made: old.made || Date.now(), printed: old.printed || 0 }, extra || {});
+    SHEETS[SHEET_ID] = body;
+    try {
+      const r = await fetch(`${FB_DB}/${SH_PATH}/${TBR}/${SHEET_ID}.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      if (!r.ok) throw new Error(r.status);
+      setSaved('✅ 자동 저장됨 ' + shDate(body.at));
+    } catch (e) { setSaved('⚠️ 저장 실패 — 인터넷·로그인 확인 (이 기기엔 남아 있음)'); }
+  }
+  function setSaved(t) { const el = document.getElementById('teShSaved'); if (el) el.textContent = t; }
+  async function loadSheets() {
+    try { const r = await fetch(`${FB_DB}/${SH_PATH}/${TBR}.json?t=${Date.now()}`, { cache: 'no-store' }); if (r.ok) SHEETS = (await r.json()) || {}; } catch (e) {}
+    return SHEETS;
+  }
   const sfab = document.createElement('button'); sfab.id = 'teSFab';
   sfab.innerHTML = '🖨️ 인쇄 페이지 <span id="teSN">0</span>';
   sfab.onclick = () => teOpenSheet();
@@ -1201,14 +1241,76 @@
   sdlg.className = 'te-dlg'; sdlg.id = 'teSDlg';
   sdlg.innerHTML = `<div class="te-box" style="width:min(760px,100%)">
     <div class="te-hd"><b>🖨️ 인쇄 페이지 만들기</b><button class="te-x" onclick="document.getElementById('teSDlg').classList.remove('show')">×</button></div>
-    <div class="te-tip">페이지에서 가격표를 누르고 <b>📋 이 가격표 복사</b> (또는 오른쪽 클릭) → 여기 모입니다. 실제 크기 그대로 종이에 채워집니다. ⊕ 한 장 더 · ✕ 빼기</div>
-    <div class="te-lhd"><button onclick="teSheetClear()">🗑️ 모두 비우기</button><button class="pr" onclick="teSheetPrint()">🖨️ 인쇄 (<span id="teSPN">0</span>쪽)</button></div>
+    <div class="te-shbar"><input id="teShName" placeholder="인쇄 페이지 이름" autocomplete="off"><span id="teShSaved"></span></div>
+    <div class="te-lhd"><button onclick="teSheetNew()">＋ 새 인쇄 페이지</button><button onclick="teSheetBox()">📂 저장된 인쇄 페이지 <span id="teShCnt">0</span></button>
+      <button onclick="teSheetClear()">🗑️ 모두 비우기</button><button class="pr" onclick="teSheetPrint()">🖨️ 인쇄 (<span id="teSPN">0</span>쪽)</button></div>
+    <div id="teShBox" style="display:none"></div>
+    <div class="te-tip">페이지에서 가격표를 누르고 <b>📋 이 가격표 복사</b> (또는 오른쪽 클릭) → 여기 모입니다. 실제 크기 그대로 종이에 채워집니다. ⊕ 한 장 더 · ✕ 빼기 · <b>고칠 때마다 자동 저장</b></div>
     <div class="te-sheet-wrap" id="teSheet"></div></div>`;
   document.body.appendChild(sdlg);
   sdlg.addEventListener('keydown', e => e.stopPropagation());
   sdlg.addEventListener('click', e => { if (e.target === sdlg) sdlg.classList.remove('show'); });
-  window.teOpenSheet = async () => { sdlg.classList.add('show'); renderSheet(); };
-  window.teSheetClear = () => { if (SHEET.length && confirm('인쇄 페이지를 모두 비울까요?')) { SHEET = []; saveSheet(); renderSheet(); } };
+  window.teOpenSheet = async () => {
+    sdlg.classList.add('show'); document.getElementById('teShBox').style.display = 'none';
+    document.getElementById('teShName').value = SHEET_NAME || '';
+    renderSheet();
+    await loadSheets(); updShCnt();
+    if (SHEET_ID && SHEETS[SHEET_ID]) setSaved('✅ 저장됨 ' + shDate(SHEETS[SHEET_ID].at));
+    if (!SHEET_NAME) document.getElementById('teShName').placeholder = newSheetName();
+  };
+  const updShCnt = () => { const n = document.getElementById('teShCnt'); if (n) n.textContent = Object.keys(SHEETS).length; };
+  document.getElementById('teShName').addEventListener('input', e => {
+    SHEET_NAME = e.target.value.trim(); localStorage.setItem('kmTagSheetName', SHEET_NAME);
+    clearTimeout(SH_T); SH_T = setTimeout(pushSheet, 800);
+  });
+  function setCurrent(id, sh) {
+    SHEET_ID = id || ''; SHEET_NAME = sh ? sh.name || '' : ''; SHEET = sh ? (sh.items || []).slice() : [];
+    localStorage.setItem('kmTagSheetId', SHEET_ID); localStorage.setItem('kmTagSheetName', SHEET_NAME);
+    localStorage.setItem('kmTagSheet', JSON.stringify(SHEET)); updSheetN();
+    document.getElementById('teShName').value = SHEET_NAME;
+    document.getElementById('teShName').placeholder = newSheetName();
+    setSaved(sh ? '✅ 저장됨 ' + shDate(sh.at) : '');
+  }
+  window.teSheetNew = async () => {   // 지금 것은 이미 자동 저장돼 있음 → 빈 새 페이지
+    clearTimeout(SH_T); if (SHEET.length) await pushSheet();
+    setCurrent('', null);
+    document.getElementById('teShBox').style.display = 'none';
+    renderSheet(); showToast('＋ 새 인쇄 페이지 — 가격표를 📋 복사해서 담으세요');
+  };
+  window.teSheetBox = async () => {
+    const box = document.getElementById('teShBox');
+    if (box.style.display !== 'none') { box.style.display = 'none'; return; }
+    box.style.display = 'block'; box.innerHTML = '<div style="padding:8px;color:#475569">불러오는 중…</div>';
+    await loadSheets(); updShCnt();
+    const ids = Object.keys(SHEETS).sort((a, b) => (SHEETS[b].at || 0) - (SHEETS[a].at || 0));
+    box.innerHTML = !ids.length ? '<div style="padding:10px;color:#475569">아직 저장된 인쇄 페이지가 없습니다</div>' :
+      '<div class="te-shlist">' + ids.map(id => { const s = SHEETS[id];
+        return `<div class="te-shit${id === SHEET_ID ? ' on' : ''}"><div class="nm">${(s.name || '이름 없음').replace(/</g, '&lt;')}</div>
+          <div class="mt">${s.n || 0}장 · ${shDate(s.at || 0)} 저장${s.printed ? ' · 🖨️ ' + shDate(s.printed) + ' 인쇄' : ''} · ${(s.by || '').replace(/</g, '&lt;')}</div>
+          <div class="bt"><button data-open="${id}">📂 열기·고치기</button><button data-copy="${id}">📄 복사해서 새로</button><button data-del="${id}">🗑️</button></div></div>`; }).join('') + '</div>';
+    box.onclick = async e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.open) { clearTimeout(SH_T); if (SHEET.length && SHEET_ID !== b.dataset.open) await pushSheet(); setCurrent(b.dataset.open, SHEETS[b.dataset.open]); box.style.display = 'none'; renderSheet(); }
+      else if (b.dataset.copy) { clearTimeout(SH_T); if (SHEET.length) await pushSheet(); const src = SHEETS[b.dataset.copy];
+        setCurrent('', { name: (src.name || '') + ' (복사)', items: src.items || [] }); await pushSheet(); box.style.display = 'none'; renderSheet(); showToast('📄 복사본 만들었어요 — 고쳐서 쓰세요'); }
+      else if (b.dataset.del) {
+        const s = SHEETS[b.dataset.del];
+        if (!confirm(`'${s.name || '이름 없음'}' 인쇄 페이지를 지울까요? (가격표 자체는 그대로, 되돌릴 수 없음)`)) return;
+        try { await fetch(`${FB_DB}/${SH_PATH}/${TBR}/${b.dataset.del}.json`, { method: 'DELETE' }); } catch (er) {}
+        delete SHEETS[b.dataset.del];
+        if (b.dataset.del === SHEET_ID) setCurrent('', null), renderSheet();
+        box.style.display = 'none'; teSheetBox();
+      }
+    };
+  };
+  window.tePickToSheet = () => {
+    const keys = PICK.filter(k => eff(k));
+    if (!keys.length) { alert('고른 가격표가 없습니다'); return; }
+    for (const k of keys) { const r = eff(k); SHEET.push({ d: r.d, p: r.p, c: r.c, key: k }); }
+    saveSheet(); ldlg.classList.remove('show'); teOpenSheet();
+    showToast(`📋 ${keys.length}장 담음 → 인쇄 페이지`);
+  };
+  window.teSheetClear = () => { if (SHEET.length && confirm('이 인쇄 페이지의 가격표를 모두 뺄까요?')) { SHEET = []; saveSheet(); renderSheet(); } };
   async function renderSheet() {
     const box = document.getElementById('teSheet');
     if (!SHEET.length) { box.innerHTML = '<div style="padding:18px;color:#475569;background:#fff;border-radius:8px">아직 비어 있습니다 — 갤러리 페이지에서 가격표를 누르고 📋 이 가격표 복사</div>'; document.getElementById('teSPN').textContent = 0; return; }
@@ -1230,6 +1332,7 @@
     showToast('🖨️ 인쇄 준비 중…');
     const pages = await sheetLayout();
     glog('sheetPrint', { n: SHEET.length, pages: pages.length });
+    clearTimeout(SH_T); pushSheet({ printed: Date.now() });   // 인쇄한 것도 보관함에 남음
     printHtml(pages.map(pg => `<div class="pg">${pg.map(t =>
       `<img src="${t.src}" style="position:absolute;left:${t.x.toFixed(3)}in;top:${t.y.toFixed(3)}in;width:${t.w.toFixed(3)}in;height:${t.h.toFixed(3)}in;outline:1px dashed #999">`).join('')}</div>`).join(''),
       '.pg{position:relative;width:8in;height:10.5in;page-break-after:always;break-after:page;overflow:hidden}.pg:last-child{page-break-after:auto;break-after:auto}');

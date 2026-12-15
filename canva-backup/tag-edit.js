@@ -10,10 +10,10 @@
 (function () {
   const BRS = [['MIAMI', '마이애미'], ['PEMBROKE_PINES', '펨브로크'], ['HOLLYWOOD', '할리우드'],
                ['CORAL_SPRINGS', '코럴'], ['LASOLAS', '라스올라스'], ['WEST_PALM', '웨스트팜']];
-  const BR_NAME = Object.fromEntries(BRS);
+  const BR_NAME = Object.assign(Object.fromEntries(BRS), { ALL: '모든 지점' });
   const TE_PATH = 'price-tag-sessions/tag-edits';
   let TBR = localStorage.getItem('kmTagBranch') || localStorage.getItem('km_branch') || 'MIAMI';
-  if (!BR_NAME[TBR]) TBR = 'MIAMI';
+  if (!BR_NAME[TBR]) TBR = 'MIAMI';   // ALL = 모든 지점 같게
   let TE = {};                 // TE[지점|ALL][key] = rec
   let TE_AT = 0;
   let PICK = JSON.parse(localStorage.getItem('kmTagPick') || '[]');   // 인쇄할 가격표 key 목록
@@ -65,6 +65,11 @@
   .te-lhd{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
   .te-lhd button{border:0;border-radius:8px;padding:9px 12px;font:800 14px system-ui;cursor:pointer;background:#e5e7eb}
   .te-lhd .pr{background:#2563eb;color:#fff}
+  #teInl{position:absolute;z-index:20;display:none;align-items:center;gap:4px}
+  #teInl.show{display:flex}
+  #teInl input{box-sizing:border-box;border:3px solid #16a34a;border-radius:8px;background:#fff;color:#111;font-weight:800;font-family:Arial,Helvetica,sans-serif;text-align:center;padding:0 6px;box-shadow:0 4px 18px rgba(0,0,0,.35);outline:none}
+  #teInl button{width:40px;height:40px;border:0;border-radius:8px;font:900 20px system-ui;cursor:pointer;background:#16a34a;color:#fff}
+  #teInl #teInlUndo{background:#6b7280}
   .tbadge{position:absolute;left:4px;bottom:22px;background:#16a34a;color:#fff;font:800 11px system-ui;border-radius:6px;padding:2px 5px;z-index:2}
   `;
   document.head.appendChild(css);
@@ -75,12 +80,12 @@
   const tb = document.querySelector('#lb .toolbar');
   const tbx = document.createElement('div');
   tbx.className = 'te-tb';
-  tbx.innerHTML = `<select id="teTbBr" title="지점">${brOpts(TBR)}</select>
+  tbx.innerHTML = `<select id="teTbBr" title="지점">${brOpts(TBR)}<option value="ALL"${TBR === 'ALL' ? ' selected' : ''}>모든 지점 같게</option></select>
     <button onclick="tePrintPage()">🖨️ 이 페이지 인쇄</button>
     <button class="hot" onclick="teOpenList()">🏷️ 고친 가격표 <span class="teN">0</span></button>`;
   tb.appendChild(tbx);
   const hint = document.getElementById('lbHint');
-  if (hint) hint.textContent = '👉 고칠 가격표를 누르세요 — 그 한 장만 크게 열립니다';
+  if (hint) hint.textContent = '👉 가격이나 제목 글자를 누르고 새로 적으면 끝 — 자동 저장';
 
   const fab = document.createElement('button');
   fab.id = 'teFab';
@@ -183,7 +188,24 @@
       }
       return lines;
     };
-    P.grid = { xs: pick(col, W, H, x => y => ink[y * W + x]), ys: pick(row, H, W, y => x => ink[y * W + x]) };
+    const xs = pick(col, W, H, x => y => ink[y * W + x]), ys = pick(row, H, W, y => x => ink[y * W + x]);
+    // 얇은 색 테두리 실선 (분홍·보라 등 큰 간판 테두리) — 연한 색도 줄로 인정
+    const { data } = P;
+    const cN = new Int32Array(W), rN = new Int32Array(H);
+    for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i += 4) {
+      const r = data[i], g = data[i + 1], b = data[i + 2];
+      if (0.299 * r + 0.587 * g + 0.114 * b < 238 || Math.max(r, g, b) - Math.min(r, g, b) > 40) { cN[x]++; rN[y]++; }
+    }
+    const thin = (sum, n, len, have) => {
+      const D = Math.max(8, Math.round(n * 0.008));
+      for (let i = D; i < n - D; i++) {
+        if (sum[i] < len * 0.6 || Math.max(sum[i - D], sum[i + D]) > len * 0.3) continue;
+        if (sum[i] < sum[i - 1] || sum[i] < sum[i + 1]) continue;
+        if (!have.some(v => Math.abs(v - i) < D * 2)) have.push(i);
+      }
+      return have.sort((a, b) => a - b);
+    };
+    P.grid = { xs: thin(cN, W, H, xs), ys: thin(rN, H, W, ys) };
     return P.grid;
   }
   function cellAt(P, px, py) {
@@ -261,17 +283,46 @@
       if (logo || r.h < ch * 0.03 || r.w < r.h * 0.45 || !textLike(P, r)) { rej.push(r.w > cw * 0.5 || r.h > ch * 0.2 ? { x: x - step * 2, y: y - step * 2, w: step * 4, h: step * 4 } : r); continue; }
       boxes.push(r);
     }
+    // 사진 속 글자(상품 포장 로고 등) 빼기: 둘레에 사진색이 많으면 가격표 글자가 아님
+    const ringMid = r => {
+      const pd = Math.max(4, Math.round(r.h * 0.3));
+      const xa = Math.max(cx, r.x - pd), xb = Math.min(cx + cw, r.x + r.w + pd), ya = Math.max(cy, r.y - pd), yb2 = Math.min(cy + ch, r.y + r.h + pd);
+      let m = 0, t = 0;
+      for (let y = ya; y < yb2; y += 2) for (let x = xa; x < xb; x += 2) {
+        if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) continue;
+        t++; if (P.mid[y * P.W + x]) m++;
+      }
+      return t ? m / t : 0;
+    };
+    const seen = new Set();
+    for (let i = boxes.length - 1; i >= 0; i--) {
+      const b = boxes[i], k = b.x + ',' + b.y + ',' + b.w + ',' + b.h;
+      if (seen.has(k) || ringMid(b) > 0.12) boxes.splice(i, 1); else seen.add(k);
+    }
     window.__teDbg = { boxes, rej: rej.slice(0, 80) };
     if (!boxes.length) return {};
-    const pb = boxes.reduce((a, b) => (b.h > a.h * 1.05 || (b.h >= a.h * 0.95 && b.y > a.y)) ? b : a);
-    const lo = pb.x - pb.w * 0.9, hi = pb.x + pb.w * 1.9;
-    const tl = boxes.filter(b => b !== pb && b.y + b.h <= pb.y + pb.h * 0.3 && b.x + b.w / 2 >= lo && b.x + b.w / 2 <= hi);
+    const low = boxes.filter(b => b.y + b.h / 2 > cy + ch * 0.5);   // 가격은 거의 항상 칸 아래쪽
+    const cand = low.length ? low : boxes;
+    const pb = cand.reduce((a, b) => (b.h > a.h * 1.05 || (b.h >= a.h * 0.95 && b.y > a.y)) ? b : a);
+    // 제목 줄 = 가격 위, 가격과 같은 세로 줄(왼쪽으로 사진 쪽까지 넘어가지 않게)
+    const lo = pb.x - pb.w * 0.3, hi = pb.x + pb.w * 1.3;
+    let tl = boxes.filter(b => b !== pb && b.y + b.h <= pb.y + pb.h * 0.3 && b.x >= pb.x - pb.w * 0.4 && b.x + b.w / 2 >= lo && b.x + b.w / 2 <= hi);
+    if (!tl.length) tl = boxes.filter(b => b !== pb && b.y + b.h <= pb.y + pb.h * 0.3 && b.x + b.w / 2 >= pb.x - pb.w * 0.9 && b.x + b.w / 2 <= pb.x + pb.w * 1.9);
     const out = { pb: [pb.x, pb.y, pb.w, pb.h], pc: inkColor(P, pb), sup: ch >= P.H * 0.3 ? 1 : 0 };
     if (tl.length) {
       const x = Math.min(...tl.map(b => b.x)), y = Math.min(...tl.map(b => b.y));
       const x2 = Math.max(...tl.map(b => b.x + b.w)), y2 = Math.max(...tl.map(b => b.y + b.h));
       const hs = tl.map(b => b.h).sort((a, b) => a - b);
-      out.tb = [x, y, x2 - x, y2 - y]; out.tl = hs[hs.length >> 1];
+      // 제목 = 첫 줄부터 가격 바로 위까지 그 글자 칸 전체 (작은 줄·용량 줄도 빠짐없이)
+      const yb = pb.y - Math.max(4, Math.round(pb.h * 0.12));
+      let bx0 = x, bx1 = x2, by1 = y2;
+      const xa = Math.max(X0, x - Math.round(cw * 0.03)), xb = Math.min(X1, x2 + Math.round(cw * 0.03));
+      const clean = j => !P.mid[j - 3] && !P.mid[j + 3] && !P.mid[j - 3 * P.W] && !P.mid[j + 3 * P.W];
+      for (let yy = y2; yy < yb; yy++) for (let xx = xa; xx < xb; xx++) {
+        const j = yy * P.W + xx;
+        if (P.ink[j] && clean(j)) { if (yy > by1) by1 = yy; if (xx < bx0) bx0 = xx; if (xx > bx1) bx1 = xx; }
+      }
+      out.tb = [bx0, y, bx1 - bx0 + 1, by1 - y + 1]; out.tl = hs[hs.length >> 1];
     }
     return out;
   }
@@ -326,7 +377,7 @@
     }
     if (rec.price && rec.pb) {
       const [x, y, w, h] = rec.pb;
-      const ctr = x + w / 2, maxW = span(ctr, w);
+      const ctr = x + w / 2, maxW = Math.min(span(ctr, w), w * 1.12);   // 원래 가격 크기 안에 자동으로 맞춤
       const m = rec.sup && /^(\$?\d+)\.(\d\d)$/.exec(rec.price);   // 큰 간판: $11⁹⁹ 처럼 센트 작게 위로
       let fs = h / 0.72;
       const meas = f => { g.font = FONT(800, f); if (!m) return g.measureText(rec.price).width;
@@ -401,13 +452,14 @@
     }
     g.textAlign = 'left'; g.textBaseline = 'alphabetic';
   }
-  async function composite(id, page) {
+  async function composite(id, page, preview) {
     const P = await pageData(id, page);
     const c = document.createElement('canvas'); c.width = P.W; c.height = P.H;
     const g = c.getContext('2d');
     g.fillStyle = '#fff'; g.fillRect(0, 0, P.W, P.H); g.drawImage(P.im, 0, 0);
-    drawLegacy(g, id, page, P.W, P.H);
-    for (const rec of recsForPage(id, page)) {
+    let recs = recsForPage(id, page);
+    if (preview) { const pk = keyOf(id, page, preview.c); recs = recs.filter(r => r.key !== pk); recs.push(preview); }
+    for (const rec of recs) {
       const [x, y, w, h] = rec.c;
       g.fillStyle = '#fff'; g.fillRect(x, y, w, h);
       g.drawImage(P.im, x, y, w, h, x, y, w, h);   // 그 칸은 깨끗한 원본에서 다시 (옛 박스 지움)
@@ -427,20 +479,20 @@
 
   // ---------- 라이트박스: 누르면 그 한 장 ----------
   let LB_URL = null, LB_SEQ = 0;
-  async function refreshLb() {
+  async function refreshLb(preview) {
     const item = LB_LIST[LB_IDX]; if (!item) return;
     const seq = ++LB_SEQ;
-    const has = recsForPage(item.id, item.page).length || (OVERLAYS[ovKey(item.id, item.page)] || []).length;
     const img = document.getElementById('lbImg');
-    if (!has) return;
+    const has = preview || recsForPage(item.id, item.page).length;
+    if (!has) { const num = String(item.page).padStart(3, '0'); const src = `designs/${item.id}/p${num}.webp`; if (!img.src.endsWith(src)) img.src = src; return; }
     try {
-      const { c } = await composite(item.id, item.page);
+      const { c } = await composite(item.id, item.page, preview);
       if (seq !== LB_SEQ) return;
       c.toBlob(b => { if (seq !== LB_SEQ || !b) return; if (LB_URL) URL.revokeObjectURL(LB_URL); LB_URL = URL.createObjectURL(b); img.onload = null; img.src = LB_URL; }, 'image/jpeg', 0.92);
     } catch (e) {}
   }
   const _show = showLb;
-  showLb = function () { _show(); refreshLb(); loadTE().then(() => refreshLb()); };
+  showLb = function () { if (INL) commitInline(); _show(); refreshLb(); loadTE().then(() => refreshLb()); };
   document.getElementById('lbStage').addEventListener('click', e => {
     const stage = e.currentTarget;
     if (stage.classList.contains('editing')) return;
@@ -448,7 +500,8 @@
     const r = img.getBoundingClientRect();
     const fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
     if (fx < 0 || fy < 0 || fx > 1 || fy > 1) return;
-    openTag(fx, fy);
+    if (e.target.closest && e.target.closest('#teInl')) return;
+    inlineAt(fx, fy);
   });
   document.getElementById('teTbBr').onchange = e => setBranch(e.target.value);
   function setBranch(b) {
@@ -458,6 +511,110 @@
   }
   document.getElementById('teLBr').onchange = e => { setBranch(e.target.value); renderList(); };
 
+
+  // ---------- 캔바처럼: 글자를 누르면 그 자리에서 바로 고치기 ----------
+  // 가격·제목 글자를 누름 → 그 자리에 입력칸 → 적고 Enter(또는 다른 곳 누름) → 같은 자리·같은 크기로 바뀌고 자동 저장
+  const DET = {};
+  const inl = document.createElement('div');
+  inl.id = 'teInl';
+  inl.innerHTML = '<input id="teInlIn" autocomplete="off"><button id="teInlOk" title="저장">✓</button><button id="teInlUndo" title="원래 글자로">↩</button>';
+  document.getElementById('lbStage').appendChild(inl);
+  inl.addEventListener('keydown', e => e.stopPropagation());
+  inl.addEventListener('click', e => e.stopPropagation());
+  const fmtP = v => { v = fmtPrice(v); return /^\d/.test(v) && !/^\d+\s*\/\s*\$/.test(v) ? '$' + v : v; };   // 3.49/LB → $3.49/LB (2/$5 는 그대로)
+  let INL = null;   // { key, which, rec, P }
+  const near = (b, px, py, m) => b && px >= b[0] - m && px <= b[0] + b[2] + m && py >= b[1] - m && py <= b[1] + b[3] + m;
+  async function inlineAt(fx, fy) {
+    const item = LB_LIST[LB_IDX]; if (!item) return;
+    if (INL) await commitInline();
+    if (!ME.canEdit) { showToast('🔒 매니저 로그인 시 가격 수정', true); return; }
+    const P = await pageData(item.id, item.page);
+    const px = Math.round(fx * P.W), py = Math.round(fy * P.H);
+    const c = cellAt(P, px, py);
+    const key = keyOf(item.id, item.page, c);
+    const det = DET[key] || (DET[key] = Object.assign({ d: item.id, p: item.page, c }, detect(P, c)));
+    const cur = eff(key);
+    const rec = Object.assign({}, det, cur || {});
+    if (!rec.pb && det.pb) rec.pb = det.pb;
+    if (!rec.tb && det.tb) { rec.tb = det.tb; rec.tl = det.tl; }
+    const m = Math.round(c[3] * 0.04);
+    let which = near(rec.pb, px, py, m) ? 'price' : near(rec.tb, px, py, m) ? 'title' : null;
+    if (!which) {   // 자동으로 못 잡은 글자 → 누른 글자 줄을 그대로 사용
+      let b = null;
+      for (let d = 0; d <= Math.round(c[2] * 0.04) && !b; d += 2) for (const [dx, dy] of [[0, 0], [d, 0], [-d, 0], [0, d], [0, -d]]) {
+        const x = px + dx, y = py + dy;
+        if (x > 0 && y > 0 && x < P.W && y < P.H && P.ink[y * P.W + x]) { b = trim(P, grow(P, x, y, c)); if (b) break; }
+      }
+      if (!b) { showToast('글자 위를 눌러 주세요', true); return; }
+      const big = rec.pb ? b.h >= rec.pb[3] * 0.6 : b.h >= c[3] * 0.12;
+      if (big) { rec.pb = [b.x, b.y, b.w, b.h]; rec.pc = inkColor(P, b); which = 'price'; }
+      else { rec.tb = [b.x, b.y, b.w, b.h]; rec.tl = b.h; which = 'title'; }
+    }
+    INL = { key, which, rec, P, item };
+    const box = which === 'price' ? rec.pb : rec.tb;
+    placeInline(box, P);
+    const inp = document.getElementById('teInlIn');
+    inp.value = (which === 'price' ? rec.price : rec.title) || '';
+    inp.placeholder = which === 'price' ? '새 가격' : '새 제목';
+    inp.inputMode = which === 'price' ? 'decimal' : 'text';
+    inl.classList.add('show');
+    setTimeout(() => { inp.focus(); inp.select(); }, 30);
+    glog('inlOpen', { which });
+  }
+  function placeInline(box, P) {
+    const img = document.getElementById('lbImg'), st = document.getElementById('lbStage');
+    const ir = img.getBoundingClientRect(), sr = st.getBoundingClientRect();
+    const sx = ir.width / P.W, sy = ir.height / P.H;
+    const h = Math.max(30, Math.min(box[3] * sy, 90));
+    const w = Math.max(140, box[2] * sx + 20);
+    inl.style.left = Math.max(0, Math.min(ir.left - sr.left + box[0] * sx - 10, sr.width - w - 70)) + 'px';
+    inl.style.top = (ir.top - sr.top + box[1] * sy + box[3] * sy / 2 - h / 2) + 'px';
+    const inp = document.getElementById('teInlIn');
+    inp.style.width = w + 'px'; inp.style.height = h + 'px'; inp.style.fontSize = Math.round(h * 0.62) + 'px';
+  }
+  let LIVE_T = null;
+  document.getElementById('teInlIn').addEventListener('input', () => {   // 적는 동안 사진에도 바로 보이게
+    if (!INL) return;
+    const v = document.getElementById('teInlIn').value;
+    if (INL.which === 'price') INL.rec.price = fmtP(v); else INL.rec.title = v.trim();
+    clearTimeout(LIVE_T); LIVE_T = setTimeout(() => refreshLb(INL && INL.rec), 250);
+  });
+  document.getElementById('teInlIn').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); commitInline(); }
+    else if (e.key === 'Escape') { cancelInline(); }
+  });
+  document.getElementById('teInlOk').onclick = () => commitInline();
+  document.getElementById('teInlUndo').onclick = () => { document.getElementById('teInlIn').value = ''; commitInline(); };
+  document.addEventListener('mousedown', e => { if (INL && !inl.contains(e.target) && !e.target.closest('#lbStage')) commitInline(); }, true);
+  function cancelInline() { INL = null; inl.classList.remove('show'); refreshLb(); }
+  async function commitInline() {
+    if (!INL) return;
+    const { key, which, rec, item } = INL;
+    INL = null; inl.classList.remove('show');
+    const v = document.getElementById('teInlIn').value;
+    if (which === 'price') rec.price = fmtP(v); else rec.title = v.trim();
+    const br = TBR;
+    const body = (rec.price || rec.title) ? { d: item.id, p: item.page, c: rec.c, pb: rec.pb || null, tb: rec.tb || null, tl: rec.tl || null,
+      pc: rec.pc || null, sup: rec.sup || 0, price: rec.price || '', title: rec.title || '', by: ME.name || '?', at: Date.now() } : null;
+    const prev = (TE[br] || {})[key];
+    if (!prev && !body) { refreshLb(); return; }
+    if (prev && body && prev.price === body.price && prev.title === body.title) { refreshLb(); return; }
+    TE[br] = TE[br] || {};
+    if (body) TE[br][key] = body; else delete TE[br][key];
+    updCounts(); refreshLb();
+    try {
+      const res = await fetch(`${FB_DB}/${TE_PATH}/${br}/${encodeURIComponent(key)}.json`,
+        { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      if (!res.ok) throw new Error(res.status);
+      if (body && !PICK.includes(key)) { PICK.push(key); savePick(); }
+      if (!body) { PICK = PICK.filter(k => k !== key); savePick(); }
+      showToast(body ? `✅ 저장됨 · ${BR_NAME[br]}` : '↩ 원래 글자로');
+      glog('inlSave', { br, which });
+    } catch (e) {
+      glog('inlSaveFail', { msg: String(e.message) });
+      alert('⚠️ 저장 실패 — 인터넷·로그인 확인 후 다시 (' + e.message + ')');
+    }
+  }
   // ---------- 가격표 편집 창 ----------
   let CUR = null;   // { P, id, page, key, rec, mode }
   async function openTag(fx, fy) {
@@ -663,7 +820,7 @@
       const r = eff(k), on = PICK.includes(k);
       const d = DESIGNS.find(x => x.id === r.d);
       return `<div class="te-card${on ? ' on' : ''}" data-k="${escHtml(k)}"><img alt=""><span class="ck">${on ? '✓' : ''}</span>
-        <button class="op" data-open="1">열기</button>
+        <button class="op" data-open="1">페이지 열기</button>
         <div class="nm">${escHtml(r.price || '')} ${escHtml(r.title || '')}</div>
         <div class="sub">${r._br === 'ALL' ? '모든 지점' : BR_NAME[TBR]} · ${escHtml((d && d.title) || r.d)} p${r.p} · ${escHtml(r.by || '')} ${fmtD(r.at)}</div></div>`;
     }).join('');
@@ -687,13 +844,50 @@
     const r = eff(k); if (!r) return;
     ldlg.classList.remove('show');
     openLb(r.d, r.p);
-    const P = await pageData(r.d, r.p);
-    await openTag((r.c[0] + r.c[2] / 2) / P.W, (r.c[1] + r.c[3] / 2) / P.H);
   }
 
+
+  // ---------- 예전 떠 있는 가격 박스 → 새 방식으로 옮기기 (한 번) ----------
+  // 예전 박스는 전 지점 공용이었으므로 '모든 지점' 값으로. 옮긴 뒤 원본은 backup 에 보관하고 지움
+  async function migrateLegacy() {
+    if (!ME.canEdit) return;
+    const keys = Object.keys(OVERLAYS).filter(k => (OVERLAYS[k] || []).length && SHARED_META[k]);
+    for (const k of keys) {
+      const i = k.lastIndexOf(':'), id = k.slice(0, i), pg = +k.slice(i + 1);
+      if (!DESIGNS.find(d => d.id === id)) continue;
+      try {
+        const P = await pageData(id, pg);
+        const orig = { list: OVERLAYS[k], by: SHARED_META[k].by || '', at: SHARED_META[k].at || 0 };
+        for (const ov of OVERLAYS[k]) {
+          const fs = (ov.fontSize || 0.1) * P.W;
+          const cx = ov.w ? (ov.x + ov.w / 2) * P.W : ov.x * P.W + fs * String(ov.text || '').length * 0.3;
+          const cy = ov.h ? (ov.y + ov.h / 2) * P.H : ov.y * P.H + fs * 0.6;
+          const c = cellAt(P, Math.round(cx), Math.round(cy)), key = keyOf(id, pg, c);
+          if ((TE.ALL || {})[key]) continue;
+          const det = detect(P, c); if (!det.pb) continue;
+          const body = { d: id, p: pg, c, pb: det.pb, tb: det.tb || null, tl: det.tl || null, pc: det.pc, sup: det.sup || 0,
+            price: fmtPrice(ov.text), title: '', by: orig.by || '?', at: orig.at || Date.now() };
+          const r = await fetch(`${FB_DB}/${TE_PATH}/ALL/${encodeURIComponent(key)}.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+          if (!r.ok) throw new Error(r.status);
+          TE.ALL = TE.ALL || {}; TE.ALL[key] = body;
+        }
+        await fetch(`${FB_DB}/price-tag-sessions/gallery-overlays-backup/${id}/p${pg}.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(orig) });
+        const d = await fetch(`${FB_DB}/${SHARED_PATH}/${id}/p${pg}.json`, { method: 'DELETE' });
+        if (d.ok) { delete OVERLAYS[k]; delete SHARED_META[k]; saveOverlaysLocal(); }
+        glog('migrated', { k });
+      } catch (e) { glog('migrateFail', { k, msg: String(e.message) }); }
+    }
+    updCounts(); markEditedCards();
+  }
   // 갤러리 목록 작은 사진에도 '🏷️ N' 표시
   const _mark = markEditedCards;
   markEditedCards = function () { _mark(); badgeThumbs(); };
-  window.__te = { cellAt, detect, pageData, composite, tagCanvas, eff, get TE() { return TE; }, loadTE, recsForPage };
-  loadTE(true);
+  window.__te = { cellAt, detect, grow, trim, textLike, pageData, composite, tagCanvas, eff, get TE() { return TE; }, loadTE, recsForPage };
+  (async () => {
+    await loadTE(true);
+    for (let i = 0; i < 60 && !ME.uid; i++) await new Promise(r => setTimeout(r, 150));
+    await loadShared();
+    await migrateLegacy();
+    refreshLb();
+  })();
 })();

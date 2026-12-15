@@ -280,6 +280,15 @@
       '.kmimg-fix label{display:block;font-size:11.5px;font-weight:800;color:#374151;margin:0 0 3px}',
       '.kmimg-fix input{width:100%;padding:9px 10px;border-radius:8px;border:1px solid #d1d5db;font-size:15px;font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:.4px;margin-bottom:8px;box-sizing:border-box}',
       '.kmimg-fix input:disabled{background:#f3f4f6;color:#6b7280}',
+      '.kmimg-bcrow{display:flex;gap:8px;align-items:flex-start}',
+      '.kmimg-bcrow input{flex:1;min-width:0}',
+      '.kmimg-bcrow button{flex:0 0 auto;padding:9px 11px;border-radius:8px;border:1px solid #1a5c3a;background:#1a5c3a;color:#fff;font-size:13px;font-weight:800;cursor:pointer;font-family:inherit;white-space:nowrap}',
+      '.kmimg-bcrow button.on{background:#b91c1c;border-color:#b91c1c}',
+      '.kmimg-bcrow button:disabled{opacity:.45}',
+      '.kmimg-scanbox{position:relative;height:150px;border-radius:10px;overflow:hidden;background:#000;margin:0 0 8px}',
+      '.kmimg-scanbox video{width:100%;height:100%;object-fit:cover;display:block}',
+      '.kmimg-scanbox i{position:absolute;left:8%;right:8%;top:50%;height:2px;background:#ef4444;box-shadow:0 0 6px #ef4444}',
+      '.kmimg-scanbox span{position:absolute;left:0;right:0;bottom:5px;text-align:center;color:#fff;font-size:11px;font-weight:700;text-shadow:0 1px 3px #000}',
       '.kmimg-bcst{font-size:11.5px;font-weight:700;margin:-4px 0 6px;min-height:15px}',
       '.kmimg-bcst.ok{color:#15803d}.kmimg-bcst.bad{color:#b91c1c}.kmimg-bcst.len{color:#b45309}.kmimg-bcst.empty{color:#9ca3af}'
     ].join('');
@@ -306,7 +315,11 @@
       '    <label for="kmimg-code">벤더 품번 (Item #)</label>',
       '    <input id="kmimg-code" type="text" autocomplete="off" autocapitalize="characters">',
       '    <label for="kmimg-bc">바코드 (풀바코드 · 스캐너로 찍어도 됩니다)</label>',
-      '    <input id="kmimg-bc" type="text" inputmode="numeric" autocomplete="off" placeholder="예: 8801043014144">',
+      '    <div class="kmimg-bcrow">',
+      '      <input id="kmimg-bc" type="text" inputmode="numeric" autocomplete="off" placeholder="예: 8801043014144">',
+      '      <button type="button" id="kmimg-scan">📷 스캔</button>',
+      '    </div>',
+      '    <div class="kmimg-scanbox" id="kmimg-scanbox" style="display:none"><video id="kmimg-video" playsinline muted></video><i></i><span>바코드를 빨간 선에 맞춰 주세요</span></div>',
       '    <div class="kmimg-bcst empty" id="kmimg-bcst"></div>',
       '  </div>',
       '  <div class="kmimg-row">',
@@ -329,6 +342,7 @@
     $('kmimg-url').onkeydown  = function(e){ if (e.key === 'Enter'){ e.preventDefault(); setPendingFromUrl($('kmimg-url').value); } };
     $('kmimg-save').onclick   = save;
     $('kmimg-bc').oninput     = paintBc;
+    $('kmimg-scan').onclick   = function(){ if (SCAN.on) stopScan(); else startScan(); };
     // 스캐너는 숫자를 치고 Enter 를 보낸다 — 창이 닫히거나 사진 붙여넣기로 새지 않게 여기서 멈춘다
     $('kmimg-bc').onkeydown   = function(e){ if (e.key === 'Enter'){ e.preventDefault(); paintBc(); } };
     $('kmimg-bc').addEventListener('paste', function(e){ e.stopPropagation(); });
@@ -369,6 +383,82 @@
     const box = modalEl.querySelector('#kmimg-box');
     if (box) box.classList.toggle('busy', !!b);
   }
+  /* ---------- 📷 폰 카메라로 바코드 읽기 (2026-12-15) ----------
+     사장님: 매장을 돌며 폰으로 점검 — 숫자를 손으로 치지 않고 카메라로 비추면 들어가게.
+     · 안드로이드 크롬: 내장 BarcodeDetector (빠름)
+     · 아이폰 등: ZXing 을 그때 내려받아 사용 (상품조회 앱과 같은 라이브러리)
+     · 검증 숫자가 맞는 12·13자리만 받는다 — 흐릿하게 읽힌 값이 들어가지 않게.
+     · UPC 는 앞의 0 하나를 뺀 12자리로 통일 (POS·오더앱 표기와 같게) */
+  const SCAN = { on:false, stream:null, timer:0, reader:null };
+  function bcNorm(raw){
+    const d = String(raw == null ? '' : raw).replace(/\D/g, '');
+    return (d.length === 13 && d[0] === '0') ? d.slice(1) : d;
+  }
+  function loadZX(){
+    if (typeof ZXing !== 'undefined') return Promise.resolve();
+    if (loadZX._p) return loadZX._p;
+    loadZX._p = new Promise(function(res, rej){
+      const sc = document.createElement('script');
+      sc.src = 'https://unpkg.com/@zxing/library@0.19.1/umd/index.min.js';
+      sc.onload = function(){ res(); };
+      sc.onerror = function(){ loadZX._p = null; rej(new Error('스캔 모듈을 내려받지 못했습니다 (인터넷 확인)')); };
+      document.head.appendChild(sc);
+    });
+    return loadZX._p;
+  }
+  function stopScan(){
+    SCAN.on = false;
+    try { clearTimeout(SCAN.timer); } catch(e){}
+    try { if (SCAN.reader) SCAN.reader.reset(); } catch(e){}
+    try { if (SCAN.stream) SCAN.stream.getTracks().forEach(function(t){ t.stop(); }); } catch(e){}
+    SCAN.stream = null; SCAN.reader = null;
+    if (!modalEl) return;
+    try {
+      const v = modalEl.querySelector('#kmimg-video'); v.pause && v.pause(); v.srcObject = null;
+      modalEl.querySelector('#kmimg-scanbox').style.display = 'none';
+      const b = modalEl.querySelector('#kmimg-scan'); b.classList.remove('on'); b.textContent = '📷 스캔';
+    } catch(e){}
+  }
+  function scanGot(raw){
+    const d = bcNorm(raw);
+    if (bcState(d) !== 'ok') return false;       // 덜 읽힌 값은 버리고 계속 본다
+    modalEl.querySelector('#kmimg-bc').value = d;
+    paintBc();
+    try { if (navigator.vibrate) navigator.vibrate(80); } catch(e){}
+    stopScan();
+    toast('바코드 읽음: ' + d + ' — 저장을 눌러 주세요');
+    return true;
+  }
+  async function startScan(){
+    if (!modalEl || SCAN.on) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ toast('이 기기·브라우저에서는 카메라를 쓸 수 없습니다', true); return; }
+    const video = modalEl.querySelector('#kmimg-video'), btn = modalEl.querySelector('#kmimg-scan');
+    SCAN.on = true; btn.classList.add('on'); btn.textContent = '■ 중지';
+    modalEl.querySelector('#kmimg-scanbox').style.display = '';
+    const want = { video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false };
+    try {
+      if ('BarcodeDetector' in window){
+        SCAN.stream = await navigator.mediaDevices.getUserMedia(want);
+        if (!SCAN.on){ stopScan(); return; }
+        video.srcObject = SCAN.stream; await video.play();
+        const det = new window.BarcodeDetector({ formats: ['ean_13', 'upc_a', 'ean_8', 'upc_e'] });
+        const tick = async function(){
+          if (!SCAN.on) return;
+          try { const r = await det.detect(video); for (let i = 0; i < r.length; i++){ if (scanGot(r[i].rawValue)) return; } } catch(e){}
+          SCAN.timer = setTimeout(tick, 140);
+        };
+        tick();
+      } else {
+        await loadZX();
+        if (!SCAN.on){ stopScan(); return; }
+        SCAN.reader = new ZXing.BrowserMultiFormatReader();
+        await SCAN.reader.decodeFromConstraints(want, video, function(res){ if (SCAN.on && res) scanGot(res.getText()); });
+      }
+    } catch(e){
+      stopScan();
+      toast(/NotAllowed|Permission/i.test(String(e && e.name) + String(e && e.message)) ? '카메라 권한이 꺼져 있습니다 — 브라우저 설정에서 카메라를 허용해 주세요' : ('카메라를 열 수 없습니다: ' + (e.message || e)), true);
+    }
+  }
   function paintBc(){
     if (!modalEl) return;
     const el = modalEl.querySelector('#kmimg-bc'), st = modalEl.querySelector('#kmimg-bcst');
@@ -393,6 +483,7 @@
     try {
       const ok = canFix(), cEl = modalEl.querySelector('#kmimg-code'), bEl = modalEl.querySelector('#kmimg-bc');
       cEl.value = cur.code0; bEl.value = cur.bc0; cEl.disabled = !ok; bEl.disabled = !ok;
+      stopScan(); modalEl.querySelector('#kmimg-scan').disabled = !ok;
       const f = fixOf(vendor, id);
       modalEl.querySelector('#kmimg-fix').title = f ? ('마지막 수정: ' + (f.by || '') + ' · ' + new Date(f.ts || 0).toLocaleDateString()) : '';
       paintBc();
@@ -408,7 +499,7 @@
     // 붙여넣기 받도록 포커스
     setTimeout(function(){ try { modalEl.querySelector('#kmimg-box').focus(); } catch(e){} }, 30);
   }
-  function closeModal(){ if (modalEl) modalEl.style.display = 'none'; pending = null; }
+  function closeModal(){ stopScan(); if (modalEl) modalEl.style.display = 'none'; pending = null; }
 
   /* ---------- toast ---------- */
   function toast(msg, isErr){
@@ -429,5 +520,5 @@
   }
 
   window.kmImg = { init:init, subscribe:subscribe, get:get, btnHtml:btnHtml, openModal:openModal,
-                  fix:fixOf, bcState:bcState, applyFixTo:applyFixTo, fbKey:fbKey };
+                  fix:fixOf, bcState:bcState, bcNorm:bcNorm, applyFixTo:applyFixTo, fbKey:fbKey };
 })();

@@ -25,6 +25,11 @@ assert.equal(P[0].barcode,'','바코드를 비우는 정정도 된다 (틀린 �
 assert.equal(P[1].barcode,'','정정이 지워지면 원래 값으로 돌아온다');
 K.applyFixTo(P,null); assert.equal(P[0].barcode,'111','정정을 다 지우면 원래 바코드');
 assert(src.includes("PATH + '/' + FIXKEY + '/' + cur.vendor"),'저장 위치는 productImages/_fix/벤더/품번');
-for(const f of ['index.html','hanmi.html','namdaemun.html','rheebros.html','wismettac.html']) assert(fs.readFileSync(path.join(root,f),'utf8').includes('product-images.js?v=20261215a'),f);
+// 📷 폰 카메라 스캔 (2026-12-15)
+assert.equal(K.bcNorm('0020914818072'),'020914818072','EAN-13 로 읽힌 UPC 는 앞의 0 하나를 뺀 12자리로');
+assert.equal(K.bcNorm('8801043014144'),'8801043014144'); assert.equal(K.bcNorm(' 8801-043 014144 '),'8801043014144');
+assert(src.includes("if (bcState(d) !== 'ok') return false;"),'검증 숫자가 맞는 값만 받는다');
+assert(/function closeModal\(\)\{ stopScan\(\);/.test(src),'창을 닫으면 카메라도 끈다');
+for(const f of ['index.html','hanmi.html','namdaemun.html','rheebros.html','wismettac.html']) assert(fs.readFileSync(path.join(root,f),'utf8').includes('product-images.js?v=20261215b'),f);
 const idx=fs.readFileSync(path.join(root,'index.html'),'utf8'); assert(idx.includes('#${p.vcode || p.id}')&&idx.includes('pdEsc(p.vcode || p.id)'),'고친 품번을 카드·상세에 보여 준다');
 console.log('product-fix OK');

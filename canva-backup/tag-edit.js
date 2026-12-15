@@ -81,7 +81,8 @@
   .te-pg .it img{width:100%;height:100%;display:block}
   .te-pg .it .rm{position:absolute;right:-9px;top:-9px;width:22px;height:22px;border-radius:50%;border:0;background:#ef4444;color:#fff;font:700 13px system-ui;cursor:pointer;line-height:22px;padding:0}
   .te-pg .it .dup{position:absolute;right:16px;top:-9px;width:22px;height:22px;border-radius:50%;border:0;background:#7c3aed;color:#fff;font:700 14px system-ui;cursor:pointer;line-height:22px;padding:0}
-  #teHov{position:absolute;z-index:19;display:none;border:1.5px solid #8b3dff;border-radius:3px;pointer-events:none;opacity:.75}
+  #teHov{position:absolute;z-index:19;display:none;border:2px solid #8b3dff;border-radius:4px;pointer-events:none;background:rgba(139,61,255,.07)}
+  #teHov::after{content:attr(data-l);position:absolute;left:-2px;top:-22px;background:#8b3dff;color:#fff;font:800 12px system-ui;padding:2px 7px;border-radius:5px 5px 5px 0;white-space:nowrap}
   .lb-stage.te-text{cursor:text}
   #teInl input{position:absolute;inset:0;width:100%;height:100%;box-sizing:border-box;border:0;margin:0;padding:0;background:transparent;color:transparent;caret-color:#8b3dff;font-weight:800;font-family:Arial,Helvetica,sans-serif;text-align:center;outline:none}
   #teInl input::selection{background:rgba(139,61,255,.28);color:transparent}
@@ -295,6 +296,34 @@
       r.w = Math.min(X1, g.x + g.w) - r.x; r.h = Math.min(Y1, g.y + g.h) - r.y;
       if (r.w < 3 || r.h < 3) { rej.push(g); continue; }
       const logo = r.y + r.h < cy + ch * 0.25 && r.x + r.w < cx + cw * 0.5;
+      const colored = rr => { let m = 0, t = 0; for (let yy = rr.y; yy < rr.y + rr.h; yy += 2) for (let xx = rr.x; xx < rr.x + rr.w; xx += 2) { const q = (yy * P.W + xx) * 4; t++;
+        if (!P.ink[yy * P.W + xx] && Math.max(P.data[q], P.data[q + 1], P.data[q + 2]) - Math.min(P.data[q], P.data[q + 1], P.data[q + 2]) > 45) m++; } return t ? m / t : 0; };
+      if (r.h > ch * 0.42 && r.w <= cw * 0.92) {
+        // 사진이 같이 붙었으면 누른 점 둘레의 사진 색 없는 세로줄만 남김
+        const colC = xx => { let m = 0; for (let yy = r.y; yy < r.y + r.h; yy += 2) { const q = (yy * P.W + xx) * 4;
+          if (!P.ink[yy * P.W + xx] && Math.max(P.data[q], P.data[q + 1], P.data[q + 2]) - Math.min(P.data[q], P.data[q + 1], P.data[q + 2]) > 45) m++; } return m > r.h * 0.02; };
+        if (colored(r) >= 0.03 && !colC(x)) {
+          let a0 = x, a1 = x; while (a0 > r.x && !colC(a0 - 1)) a0--; while (a1 < r.x + r.w - 1 && !colC(a1 + 1)) a1++;
+          r.x = a0; r.w = a1 - a0 + 1;
+        }
+      }
+      if (r.h > ch * 0.42 && r.w <= cw * 0.92 && r.w >= ch * 0.03 && colored(r) < 0.03) {   // 줄 간격이 거의 없어 여러 줄이 붙은 글자 → 빈 가로줄에서 나눠 각각 봄
+        const segs = []; let s0 = -1;
+        for (let yy = r.y; yy <= r.y + r.h; yy++) {
+          let n = 0; if (yy < r.y + r.h) for (let xx = r.x; xx < r.x + r.w; xx++) n += P.ink[yy * P.W + xx];
+          if (n && s0 < 0) s0 = yy; else if (!n && s0 >= 0) { segs.push([s0, yy - 1]); s0 = -1; }
+        }
+        let got = 0;
+        for (const [a0, a1] of segs) {
+          const sh = a1 - a0 + 1; if (sh < ch * 0.03 || sh > ch * 0.3) continue;
+          let L = 1e9, R = -1;
+          for (let yy = a0; yy <= a1; yy++) for (let xx = r.x; xx < r.x + r.w; xx++) if (P.ink[yy * P.W + xx]) { if (xx < L) L = xx; if (xx > R) R = xx; }
+          const sb = { x: L, y: a0, w: R - L + 1, h: sh };
+          const hit = boxes.some(o => sb.x < o.x + o.w && o.x < sb.x + sb.w && sb.y < o.y + o.h && o.y < sb.y + sb.h);   // 이미 찾은 글자와 겹치면 버림
+          if (!hit && sb.w >= sb.h * 0.45 && colored(sb) < 0.03 && textLike(P, sb)) { boxes.push(sb); got++; }
+        }
+        if (got) continue;
+      }
       if (r.h > ch * 0.42 || r.w > cw * 0.92) { rej.push({ x: x - step * 2, y: y - step * 2, w: step * 4, h: step * 4 }); continue; }   // 사진 덩어리 — 그 점만 건너뜀
       if (logo || r.h < ch * 0.03 || r.w < r.h * 0.45 || !textLike(P, r)) { rej.push(r.w > cw * 0.5 || r.h > ch * 0.2 ? { x: x - step * 2, y: y - step * 2, w: step * 4, h: step * 4 } : r); continue; }
       boxes.push(r);
@@ -318,7 +347,11 @@
     window.__teDbg = { boxes, rej: rej.slice(0, 80) };
     if (!boxes.length) return {};
     const low = boxes.filter(b => b.y + b.h / 2 > cy + ch * 0.5);   // 가격은 거의 항상 칸 아래쪽
-    const cand = low.length ? low : boxes;
+    let cand = low.length ? low : boxes;
+    // 글자들이 모인 세로 줄에서 멀리 떨어진 덩어리(어두운 상품 사진 등)는 가격 후보에서 뺌
+    const mids = boxes.map(b => b.x + b.w / 2).sort((a, b) => a - b), mx = mids[mids.length >> 1];
+    const inCol = cand.filter(b => Math.abs(b.x + b.w / 2 - mx) < cw * 0.32);
+    if (inCol.length) cand = inCol;
     const pb = cand.reduce((a, b) => (b.h > a.h * 1.05 || (b.h >= a.h * 0.95 && b.y > a.y)) ? b : a);
     // 제목 줄 = 가격 위, 가격과 같은 세로 줄(왼쪽으로 사진 쪽까지 넘어가지 않게)
     const lo = pb.x - pb.w * 0.3, hi = pb.x + pb.w * 1.3;
@@ -334,11 +367,22 @@
       let bx0 = x, bx1 = x2, by1 = y2;
       const xa = Math.max(X0, x - Math.round(cw * 0.03)), xb = Math.min(X1, x2 + Math.round(cw * 0.03));
       const clean = j => !P.mid[j - 3] && !P.mid[j + 3] && !P.mid[j - 3 * P.W] && !P.mid[j + 3 * P.W];
-      for (let yy = y2; yy < yb; yy++) for (let xx = xa; xx < xb; xx++) {
-        const j = yy * P.W + xx;
-        if (P.ink[j] && clean(j)) { if (yy > by1) by1 = yy; if (xx < bx0) bx0 = xx; if (xx > bx1) bx1 = xx; }
+      for (let yy = y2; yy < yb; yy++) {
+        let md = 0; for (let xx = xa; xx < xb; xx++) md += P.mid[yy * P.W + xx];
+        if (md > (xb - xa) * 0.05) break;   // 사진 만나면 제목 칸 끝 (큰 간판: 제목 밑에 사진)
+        for (let xx = xa; xx < xb; xx++) {
+          const j = yy * P.W + xx;
+          if (P.ink[j] && clean(j)) { if (yy > by1) by1 = yy; if (xx < bx0) bx0 = xx; if (xx > bx1) bx1 = xx; }
+        }
       }
-      out.tb = [bx0, y, bx1 - bx0 + 1, by1 - y + 1]; out.tl = hs[hs.length >> 1];
+      // 같은 줄에서 빠진 앞·뒤 단어까지 (단어 사이 띄어쓰기 정도 틈만 건너뜀)
+      const tlh = hs[hs.length >> 1], gmax = Math.max(4, Math.round(tlh * 0.8));
+      const colMid = xx => { let m = 0; for (let yy = y; yy <= by1; yy++) { const j = yy * P.W + xx, q = j * 4; if (P.ink[j]) continue;   // 사진·로고 색 (글자 가장자리 회색은 제외)
+        const r = P.data[q], g = P.data[q + 1], bl = P.data[q + 2]; if (Math.max(r, g, bl) - Math.min(r, g, bl) > 45) m++; } return m > (by1 - y + 1) * 0.1; };
+      const colHas = xx => { for (let yy = y; yy <= by1; yy++) if (P.ink[yy * P.W + xx]) return true; return false; };
+      for (let xx = bx0 - 1, gap = 0; xx > X0; xx--) { if (colMid(xx)) break; if (colHas(xx)) { bx0 = xx; gap = 0; } else if (++gap > gmax) break; }
+      for (let xx = bx1 + 1, gap = 0; xx < X1; xx++) { if (colMid(xx)) break; if (colHas(xx)) { bx1 = xx; gap = 0; } else if (++gap > gmax) break; }
+      out.tb = [bx0, y, bx1 - bx0 + 1, by1 - y + 1]; out.tl = tlh;
     }
     return out;
   }
@@ -548,6 +592,66 @@
   const fmtP = v => { v = fmtPrice(v); return /^\d/.test(v) && !/^\d+\s*\/\s*\$/.test(v) ? '$' + v : v; };   // 3.49/LB → $3.49/LB (2/$5 는 그대로)
   let INL = null, TYPED = false;   // { key, which, rec, P }
   const near = (b, px, py, m) => b && px >= b[0] - m && px <= b[0] + b[2] + m && py >= b[1] - m && py <= b[1] + b[3] + m;
+  // 정교하게 안 눌러도 됨: 글자 근처 빈자리 어디든 → 가까운 쪽(제목/가격). 사진 위는 안 잡음
+  // 칸 안의 사진 덩어리 찾기 (가격·제목 글자 밖의 색 있는 큰 덩어리) → 그 사각형 안은 안 잡음
+  function photoRects(P, c, rec) {
+    const k = c.join(',');
+    P.photos = P.photos || {};
+    if (P.photos[k]) return P.photos[k];
+    const [cx, cy, cw, ch] = c, ins = Math.round(Math.min(cw, ch) * 0.04), S = Math.max(3, Math.round(ch / 140));
+    const gw = Math.floor((cw - ins * 2) / S), gh = Math.floor((ch - ins * 2) / S);
+    const pad = Math.round(ch * 0.015);
+    const inTxt = (x, y) => [rec.pb, rec.tb].some(b => b && x >= b[0] - pad && x <= b[0] + b[2] + pad && y >= b[1] - pad && y <= b[1] + b[3] + pad);
+    const on = new Uint8Array(gw * gh);
+    for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
+      const x = cx + ins + i * S, y = cy + ins + j * S;
+      if (inTxt(x, y)) continue;
+      const q = (y * P.W + x) * 4, r = P.data[q], g = P.data[q + 1], bl = P.data[q + 2];
+      if (0.299 * r + 0.587 * g + 0.114 * bl < 232 || Math.max(r, g, bl) - Math.min(r, g, bl) > 30) on[j * gw + i] = 1;
+    }
+    // 작은 틈은 메우기 (사진 속 흰 부분)
+    const fill = new Uint8Array(on);
+    for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) if (!on[j * gw + i]) {
+      let n = 0; for (let d = 1; d <= 2; d++) { if (on[j * gw + i - d]) n++; if (on[j * gw + i + d]) n++; if (j - d >= 0 && on[(j - d) * gw + i]) n++; if (j + d < gh && on[(j + d) * gw + i]) n++; }
+      if (n >= 4) fill[j * gw + i] = 1;
+    }
+    const seen = new Uint8Array(gw * gh), out = [];
+    for (let s0 = 0; s0 < gw * gh; s0++) {
+      if (!fill[s0] || seen[s0]) continue;
+      let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1, n = 0; const st = [s0]; seen[s0] = 1;
+      while (st.length) {
+        const v = st.pop(), i = v % gw, j = (v / gw) | 0; n++;
+        if (i < x0) x0 = i; if (i > x1) x1 = i; if (j < y0) y0 = j; if (j > y1) y1 = j;
+        for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= gw || jj >= gh) continue;
+          const w = jj * gw + ii; if (fill[w] && !seen[w]) { seen[w] = 1; st.push(w); }
+        }
+      }
+      const bw = (x1 - x0 + 1) * S, bh = (y1 - y0 + 1) * S;
+      if (n * S * S > cw * ch * 0.02 && bw > cw * 0.12 && bh > ch * 0.12)
+        out.push([cx + ins + x0 * S, cy + ins + y0 * S, bw, bh]);
+    }
+    return (P.photos[k] = out);
+  }
+  function zoneAt(rec, c, px, py, P, det) {
+    const pb = rec.pb, tb = rec.tb;
+    if (!pb && !tb) return null;
+    const m = Math.round(c[3] * 0.04);
+    if (P && !near(pb, px, py, 0) && photoRects(P, c, det || rec).some(b => near(b, px, py, 0))) return null;   // 사진 위
+    if (near(pb, px, py, m)) return 'price';
+    if (near(tb, px, py, m)) return 'title';
+    const left = Math.min(pb ? pb[0] : 1e9, tb ? tb[0] : 1e9) - Math.round(c[2] * 0.06);
+    const sidePhoto = P && photoRects(P, c, det || rec).some(b => b[0] + b[2] / 2 < left);   // 사진이 글자 왼쪽에 있는 가격표만
+    if (sidePhoto && px < left) return null;   // 글자 왼쪽 = 사진·로고 쪽
+    const dist = b => b ? Math.hypot(Math.max(b[0] - px, 0, px - b[0] - b[2]), Math.max(b[1] - py, 0, py - b[1] - b[3])) : 1e9;
+    const dp = dist(pb), dt = dist(tb);
+    if (Math.min(dp, dt) > c[3] * 0.22) return null;
+    if (pb && tb) {   // 제목과 가격 사이 빈자리 → 가운데 선 기준
+      const split = (tb[1] + tb[3] + pb[1]) / 2;
+      if (px >= Math.min(pb[0], tb[0]) - m && py > tb[1] && py < pb[1] + pb[3]) return py >= split ? 'price' : 'title';
+    }
+    return dp <= dt ? 'price' : 'title';
+  }
   async function inlineAt(fx, fy) {
     const item = LB_LIST[LB_IDX]; if (!item) return;
     if (INL) await commitInline();
@@ -561,8 +665,8 @@
     const rec = Object.assign({}, det, cur || {});
     if (!rec.pb && det.pb) rec.pb = det.pb;
     if (!rec.tb && det.tb) { rec.tb = det.tb; rec.tl = det.tl; }
-    const m = Math.round(c[3] * 0.04);
-    let which = near(rec.pb, px, py, m) ? 'price' : near(rec.tb, px, py, m) ? 'title' : null;
+    let which = zoneAt(rec, c, px, py, P, det);
+    if (!which && (rec.pb || rec.tb)) { inl.classList.remove('show'); return; }   // 사진 쪽 누름 → 아무것도 안 함
     if (!which) {   // 자동으로 못 잡은 글자 → 누른 글자 줄을 그대로 사용
       let b = null;
       for (let d = 0; d <= Math.round(c[2] * 0.04) && !b; d += 2) for (const [dx, dy] of [[0, 0], [d, 0], [-d, 0], [0, d], [0, -d]]) {
@@ -618,9 +722,9 @@
     const c = cellAt(P, px, py), key = keyOf(item.id, item.page, c);
     const det = DET[key] || (DET[key] = Object.assign({ d: item.id, p: item.page, c }, detect(P, c)));
     const rec = Object.assign({}, det, eff(key) || {});
-    const m = Math.round(c[3] * 0.04);
-    const box = near(rec.pb, px, py, m) ? rec.pb : near(rec.tb, px, py, m) ? rec.tb : null;
-    if (!box || (INL && INL.key === key)) return off();
+    const z = zoneAt(rec, c, px, py, P, det), box = z === 'price' ? rec.pb : z === 'title' ? rec.tb : null;
+    if (!box || (INL && INL.key === key && INL.which === z)) return off();
+    hov.dataset.l = z === 'price' ? '💲 가격 고치기' : '✏️ 제목 고치기';
     const sr = st.getBoundingClientRect(), sx = ir.width / P.W, sy = ir.height / P.H;
     Object.assign(hov.style, { display: 'block', left: (ir.left - sr.left + box[0] * sx - 4) + 'px', top: (ir.top - sr.top + box[1] * sy - 4) + 'px',
       width: (box[2] * sx + 8) + 'px', height: (box[3] * sy + 8) + 'px' });
@@ -1048,7 +1152,7 @@
   // 갤러리 목록 작은 사진에도 '🏷️ N' 표시
   const _mark = markEditedCards;
   markEditedCards = function () { _mark(); badgeThumbs(); };
-  window.__te = { cellAt, detect, grow, trim, textLike, pageData, composite, tagCanvas, eff, get TE() { return TE; }, loadTE, recsForPage };
+  window.__te = { zoneAt, photoRects, cellAt, detect, grow, trim, textLike, pageData, composite, tagCanvas, eff, get TE() { return TE; }, loadTE, recsForPage };
   (async () => {
     await loadTE(true);
     for (let i = 0; i < 60 && !ME.uid; i++) await new Promise(r => setTimeout(r, 150));

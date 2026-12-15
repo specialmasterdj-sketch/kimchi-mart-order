@@ -67,6 +67,9 @@
   .te-lhd .pr{background:#2563eb;color:#fff}
   #teInl{position:absolute;z-index:20;display:none;border:2px solid #8b3dff;border-radius:3px;box-shadow:0 0 0 1px rgba(255,255,255,.8)}
   #teInl.show{display:block}
+  #teInl.blank{background:rgba(139,61,255,.18)}
+  #teHov{position:absolute;z-index:19;display:none;border:1.5px solid #8b3dff;border-radius:3px;pointer-events:none;opacity:.75}
+  .lb-stage.te-text{cursor:text}
   #teInl input{position:absolute;inset:0;width:100%;height:100%;box-sizing:border-box;border:0;margin:0;padding:0;background:transparent;color:transparent;caret-color:#8b3dff;font-weight:800;font-family:Arial,Helvetica,sans-serif;text-align:center;outline:none}
   #teInl input::selection{background:rgba(139,61,255,.28);color:transparent}
   #teInl #teInlUndo{position:absolute;right:-14px;top:-14px;width:26px;height:26px;border:0;border-radius:50%;background:#fff;color:#444;font:700 15px system-ui;box-shadow:0 1px 5px rgba(0,0,0,.35);cursor:pointer;padding:0;line-height:26px}
@@ -501,6 +504,14 @@
     const fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
     if (fx < 0 || fy < 0 || fx > 1 || fy > 1) return;
     if (e.target.closest && e.target.closest('#teInl')) return;
+    // 누르는 순간 바로 입력 준비 (아이패드 키보드도 바로 뜨게) — 위치는 글자 찾은 뒤 맞춤
+    if (INL) commitInline();
+    if (ME.canEdit) {
+      const inp = document.getElementById('teInlIn'), sr = stage.getBoundingClientRect();
+      inp.value = ''; TYPED = false;
+      Object.assign(inl.style, { left: (e.clientX - sr.left - 40) + 'px', top: (e.clientY - sr.top - 15) + 'px', width: '80px', height: '30px' });
+      inl.classList.add('show', 'blank'); inp.focus();
+    }
     inlineAt(fx, fy);
   });
   document.getElementById('teTbBr').onchange = e => setBranch(e.target.value);
@@ -522,12 +533,12 @@
   inl.addEventListener('keydown', e => e.stopPropagation());
   inl.addEventListener('click', e => e.stopPropagation());
   const fmtP = v => { v = fmtPrice(v); return /^\d/.test(v) && !/^\d+\s*\/\s*\$/.test(v) ? '$' + v : v; };   // 3.49/LB → $3.49/LB (2/$5 는 그대로)
-  let INL = null;   // { key, which, rec, P }
+  let INL = null, TYPED = false;   // { key, which, rec, P }
   const near = (b, px, py, m) => b && px >= b[0] - m && px <= b[0] + b[2] + m && py >= b[1] - m && py <= b[1] + b[3] + m;
   async function inlineAt(fx, fy) {
     const item = LB_LIST[LB_IDX]; if (!item) return;
     if (INL) await commitInline();
-    if (!ME.canEdit) { showToast('🔒 매니저 로그인 시 가격 수정', true); return; }
+    if (!ME.canEdit) { inl.classList.remove('show'); showToast('🔒 매니저 로그인 시 가격 수정', true); return; }
     const P = await pageData(item.id, item.page);
     const px = Math.round(fx * P.W), py = Math.round(fy * P.H);
     const c = cellAt(P, px, py);
@@ -545,7 +556,7 @@
         const x = px + dx, y = py + dy;
         if (x > 0 && y > 0 && x < P.W && y < P.H && P.ink[y * P.W + x]) { b = trim(P, grow(P, x, y, c)); if (b) break; }
       }
-      if (!b) { showToast('글자 위를 눌러 주세요', true); return; }
+      if (!b) { inl.classList.remove('show'); showToast('글자 위를 눌러 주세요', true); return; }
       const big = rec.pb ? b.h >= rec.pb[3] * 0.6 : b.h >= c[3] * 0.12;
       if (big) { rec.pb = [b.x, b.y, b.w, b.h]; rec.pc = inkColor(P, b); which = 'price'; }
       else { rec.tb = [b.x, b.y, b.w, b.h]; rec.tl = b.h; which = 'title'; }
@@ -554,11 +565,12 @@
     const box = which === 'price' ? rec.pb : rec.tb;
     placeInline(box, P);
     const inp = document.getElementById('teInlIn');
-    inp.value = (which === 'price' ? rec.price : rec.title) || '';
-    inp.placeholder = which === 'price' ? '새 가격' : '새 제목';
+    if (!TYPED) inp.value = (which === 'price' ? rec.price : rec.title) || '';
+    else inp.dispatchEvent(new Event('input'));
+    inp.placeholder = '';
     inp.inputMode = which === 'price' ? 'decimal' : 'text';
-    inl.classList.add('show');
-    setTimeout(() => { inp.focus(); inp.select(); }, 30);
+    inl.classList.add('show'); inl.classList.toggle('blank', !inp.value); hov.style.display = 'none';
+    if (!TYPED) { inp.focus(); inp.select(); }
     glog('inlOpen', { which });
   }
   function placeInline(box, P) {   // 캔바처럼: 글자 둘레에 얇은 선택선만, 입력은 사진 위 글자에서 바로
@@ -571,16 +583,48 @@
     inl.style.width = w + 'px'; inl.style.height = h + 'px';
     document.getElementById('teInlIn').style.fontSize = Math.max(12, Math.round(box[3] * sy * 0.9)) + 'px';
   }
+  // 마우스만 대면: 글자 위에 얇은 선이 미리 보임 (캔바와 같음)
+  const hov = document.createElement('div'); hov.id = 'teHov';
+  document.getElementById('lbStage').appendChild(hov);
+  let HOV_T = 0, HOV_BUSY = false;
+  document.getElementById('lbStage').addEventListener('mousemove', e => {
+    if (HOV_BUSY || Date.now() - HOV_T < 60) return;
+    HOV_T = Date.now(); HOV_BUSY = true;
+    hoverAt(e).finally(() => { HOV_BUSY = false; });
+  });
+  document.getElementById('lbStage').addEventListener('mouseleave', () => { hov.style.display = 'none'; });
+  async function hoverAt(e) {
+    const st = document.getElementById('lbStage');
+    const item = LB_LIST[LB_IDX]; if (!item || !ME.canEdit) return;
+    const img = document.getElementById('lbImg'), ir = img.getBoundingClientRect();
+    const fx = (e.clientX - ir.left) / ir.width, fy = (e.clientY - ir.top) / ir.height;
+    const off = () => { hov.style.display = 'none'; st.classList.remove('te-text'); };
+    if (fx < 0 || fy < 0 || fx > 1 || fy > 1) return off();
+    const P = await pageData(item.id, item.page);
+    const px = Math.round(fx * P.W), py = Math.round(fy * P.H);
+    const c = cellAt(P, px, py), key = keyOf(item.id, item.page, c);
+    const det = DET[key] || (DET[key] = Object.assign({ d: item.id, p: item.page, c }, detect(P, c)));
+    const rec = Object.assign({}, det, eff(key) || {});
+    const m = Math.round(c[3] * 0.04);
+    const box = near(rec.pb, px, py, m) ? rec.pb : near(rec.tb, px, py, m) ? rec.tb : null;
+    if (!box || (INL && INL.key === key)) return off();
+    const sr = st.getBoundingClientRect(), sx = ir.width / P.W, sy = ir.height / P.H;
+    Object.assign(hov.style, { display: 'block', left: (ir.left - sr.left + box[0] * sx - 4) + 'px', top: (ir.top - sr.top + box[1] * sy - 4) + 'px',
+      width: (box[2] * sx + 8) + 'px', height: (box[3] * sy + 8) + 'px' });
+    st.classList.add('te-text');
+  }
   let LIVE_T = null;
   document.getElementById('teInlIn').addEventListener('input', () => {   // 적는 동안 사진에도 바로 보이게
+    TYPED = true;
     if (!INL) return;
     const v = document.getElementById('teInlIn').value;
+    inl.classList.remove('blank');
     if (INL.which === 'price') INL.rec.price = fmtP(v); else INL.rec.title = v.trim();
     clearTimeout(LIVE_T); LIVE_T = setTimeout(() => refreshLb(INL && INL.rec), 40);
   });
   document.getElementById('teInlIn').addEventListener('keydown', e => {
     if (e.key === 'Enter') { e.preventDefault(); commitInline(); }
-    else if (e.key === 'Escape') { cancelInline(); }
+    else if (e.key === 'Escape') { e.preventDefault(); commitInline(); }
   });
   document.getElementById('teInlUndo').onclick = () => { document.getElementById('teInlIn').value = ''; commitInline(); };
   document.addEventListener('mousedown', e => { if (INL && !inl.contains(e.target) && !e.target.closest('#lbStage')) commitInline(); }, true);

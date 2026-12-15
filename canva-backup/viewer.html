@@ -816,7 +816,7 @@ function ovKey(id, page) { return id + ':' + page; }
 const FB_DB = 'https://kimchi-mart-order-default-rtdb.firebaseio.com';
 const SHARED_PATH = 'price-tag-sessions/gallery-overlays';
 // 사용 기록 (문제 생길 때 본사가 원인 확인용) — 누가·언제·무엇을 눌렀는지
-const GV = '20261214e';
+const GV = '20261214t1';
 const SID = Math.random().toString(36).slice(2, 8);
 function glog(ev, extra) {
   try {
@@ -1433,5 +1433,6 @@ load();
   <div class="row"><button class="no" id="priceDlgNo">취소</button><button class="ok" id="priceDlgOk">✅ 저장</button></div>
 </div></div>
 <div id="saveToast"></div>
+<script src="tag-edit.js?v=20261214t9"></script>
 </body>
 </html>

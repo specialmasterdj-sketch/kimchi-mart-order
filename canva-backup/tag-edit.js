@@ -1,0 +1,699 @@
+/* ============================================================
+   tag-edit.js — Canva 가격표 "한 장씩" 고치기 (2026-12-14 사장님: "전반적으로 뜯어 고쳐, 쉽게 바꾸고 프린트 되게")
+   - 페이지에서 가격표 한 장을 누르면 → 그 가격표만 크게 열림
+   - 가격·제목을 적으면 옛 글자 자리를 지우고 같은 크기로 새로 새김 (미리보기 바로)
+   - 지점마다 다른 가격 (기본 = 지금 지점, '모든 지점 같게' 체크 시 공용)
+   - 저장된 가격표는 '🏷️ 고친 가격표' 에서 언제든 다시 열고 · 골라서 실제 크기로 작게 인쇄
+   - 인쇄는 숨긴 iframe 에 사진만 넣고 다 뜬 뒤 인쇄 (앱 창·아이패드에서도 동작)
+   저장: price-tag-sessions/tag-edits/{지점|ALL}/{디자인~페이지~x~y} = {d,p,c,pb,tb,tl,pc,price,title,by,at}
+   ============================================================ */
+(function () {
+  const BRS = [['MIAMI', '마이애미'], ['PEMBROKE_PINES', '펨브로크'], ['HOLLYWOOD', '할리우드'],
+               ['CORAL_SPRINGS', '코럴'], ['LASOLAS', '라스올라스'], ['WEST_PALM', '웨스트팜']];
+  const BR_NAME = Object.fromEntries(BRS);
+  const TE_PATH = 'price-tag-sessions/tag-edits';
+  let TBR = localStorage.getItem('kmTagBranch') || localStorage.getItem('km_branch') || 'MIAMI';
+  if (!BR_NAME[TBR]) TBR = 'MIAMI';
+  let TE = {};                 // TE[지점|ALL][key] = rec
+  let TE_AT = 0;
+  let PICK = JSON.parse(localStorage.getItem('kmTagPick') || '[]');   // 인쇄할 가격표 key 목록
+  const savePick = () => localStorage.setItem('kmTagPick', JSON.stringify(PICK));
+
+  // ---------- 스타일 + 화면 ----------
+  const css = document.createElement('style');
+  css.textContent = `
+  #btnEdit,#btnPrintFlat,#btnSaveFlat,#lockNote,#btnAddOv,#btnClearOv,#btnDoneOv{display:none!important}
+  .lb-stage .ov{display:none!important}
+  .lb-stage{cursor:pointer}
+  .te-tb{display:flex;gap:6px;align-items:center}
+  .te-tb select,.te-tb button{font:700 14px system-ui;border-radius:8px;border:0;padding:8px 12px;cursor:pointer}
+  .te-tb select{background:#fff;color:#111}
+  .te-tb button{background:#1f2937;color:#fff}
+  .te-tb button.hot{background:#16a34a}
+  #teFab{position:fixed;left:14px;bottom:14px;z-index:900;background:#16a34a;color:#fff;border:0;border-radius:999px;padding:12px 18px;font:800 15px system-ui;box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer}
+  .te-dlg{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:3000;display:none;align-items:center;justify-content:center;padding:10px}
+  .te-dlg.show{display:flex}
+  .te-box{background:#fff;border-radius:14px;width:min(560px,100%);max-height:96vh;overflow:auto;padding:14px;font:15px system-ui;color:#111}
+  .te-hd{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+  .te-hd b{font-size:17px;flex:1}
+  .te-hd select{font:700 14px system-ui;padding:6px 8px;border-radius:8px;border:1px solid #cbd5e1}
+  .te-x{border:0;background:#e5e7eb;border-radius:8px;font-size:20px;width:36px;height:36px;cursor:pointer}
+  .te-prev{background:#f1f5f9;border-radius:10px;padding:6px;text-align:center}
+  .te-prev canvas{max-width:100%;max-height:44vh;cursor:crosshair;background:#fff}
+  .te-tip{font-size:12px;color:#64748b;margin:4px 0 8px}
+  .te-row{display:flex;gap:8px;margin:6px 0}
+  .te-row label{flex:1;font-weight:800;font-size:13px;color:#334155}
+  .te-row input,.te-row textarea{width:100%;box-sizing:border-box;font:800 20px system-ui;padding:8px 10px;border:2px solid #111;border-radius:10px;margin-top:3px}
+  .te-row textarea{font-size:16px;resize:vertical}
+  .te-pick{display:flex;gap:6px;margin:6px 0}
+  .te-pick button{flex:1;border:1px solid #cbd5e1;background:#fff;border-radius:8px;padding:7px;font:700 13px system-ui;cursor:pointer}
+  .te-pick button.on{background:#fef3c7;border-color:#f59e0b}
+  .te-all{display:flex;align-items:center;gap:6px;font-weight:700;font-size:14px;margin:6px 0}
+  .te-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+  .te-acts button{border:0;border-radius:10px;padding:12px;font:800 15px system-ui;cursor:pointer;background:#e5e7eb}
+  .te-acts .ok{background:#16a34a;color:#fff}
+  .te-acts .pr{background:#2563eb;color:#fff}
+  .te-note{font-size:12px;color:#b45309;font-weight:700;min-height:16px}
+  .te-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:8px}
+  .te-card{border:2px solid #e5e7eb;border-radius:10px;padding:6px;cursor:pointer;position:relative;background:#fff}
+  .te-card.on{border-color:#16a34a;background:#f0fdf4}
+  .te-card img{width:100%;display:block;border-radius:6px;background:#f8fafc;min-height:60px}
+  .te-card .nm{font:800 13px system-ui;margin-top:4px}
+  .te-card .sub{font-size:11px;color:#64748b}
+  .te-card .ck{position:absolute;top:8px;right:8px;width:22px;height:22px;border-radius:6px;background:#fff;border:2px solid #16a34a;font:900 15px/18px system-ui;text-align:center;color:#16a34a}
+  .te-card .op{position:absolute;top:8px;left:8px;border:0;border-radius:6px;background:rgba(17,24,39,.8);color:#fff;font:700 11px system-ui;padding:3px 6px;cursor:pointer}
+  .te-lhd{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .te-lhd button{border:0;border-radius:8px;padding:9px 12px;font:800 14px system-ui;cursor:pointer;background:#e5e7eb}
+  .te-lhd .pr{background:#2563eb;color:#fff}
+  .tbadge{position:absolute;left:4px;bottom:22px;background:#16a34a;color:#fff;font:800 11px system-ui;border-radius:6px;padding:2px 5px;z-index:2}
+  `;
+  document.head.appendChild(css);
+
+  const brOpts = (sel) => BRS.map(([k, n]) => `<option value="${k}"${k === sel ? ' selected' : ''}>${n}</option>`).join('');
+
+  // 라이트박스 툴바: 지점 + 이 페이지 인쇄 + 고친 가격표
+  const tb = document.querySelector('#lb .toolbar');
+  const tbx = document.createElement('div');
+  tbx.className = 'te-tb';
+  tbx.innerHTML = `<select id="teTbBr" title="지점">${brOpts(TBR)}</select>
+    <button onclick="tePrintPage()">🖨️ 이 페이지 인쇄</button>
+    <button class="hot" onclick="teOpenList()">🏷️ 고친 가격표 <span class="teN">0</span></button>`;
+  tb.appendChild(tbx);
+  const hint = document.getElementById('lbHint');
+  if (hint) hint.textContent = '👉 고칠 가격표를 누르세요 — 그 한 장만 크게 열립니다';
+
+  const fab = document.createElement('button');
+  fab.id = 'teFab';
+  fab.innerHTML = '🏷️ 고친 가격표 <span class="teN">0</span>';
+  fab.onclick = () => teOpenList();
+  document.body.appendChild(fab);
+
+  const dlg = document.createElement('div');
+  dlg.className = 'te-dlg'; dlg.id = 'teDlg';
+  dlg.innerHTML = `<div class="te-box">
+    <div class="te-hd"><b>🏷️ 가격표 고치기</b><select id="teBr">${brOpts(TBR)}</select><button class="te-x" onclick="teClose()">×</button></div>
+    <div class="te-prev"><canvas id="teCv"></canvas></div>
+    <div class="te-tip">고칠 자리가 틀리면 아래 버튼을 고르고 사진에서 그 글자를 누르세요</div>
+    <div class="te-pick"><button data-m="price" class="on">💲 가격 자리 지정</button><button data-m="title">🔤 제목 자리 지정</button></div>
+    <div class="te-row"><label>새 가격<input id="tePrice" inputmode="decimal" autocomplete="off" placeholder="예: 5.99 · 2/$5"></label></div>
+    <div class="te-row"><label>새 제목 (바꿀 때만 · 줄바꿈 가능)<textarea id="teTitle" rows="2" placeholder="비워두면 원래 제목 그대로"></textarea></label></div>
+    <label class="te-all"><input type="checkbox" id="teAll"> 모든 지점 같은 가격으로</label>
+    <div class="te-note" id="teNote"></div>
+    <div class="te-acts">
+      <button onclick="teReset()">↩️ 원래대로</button>
+      <button onclick="teAddPick()">🧺 인쇄할 것에 담기</button>
+      <button class="pr" onclick="tePrintOne()">🖨️ 이 가격표 인쇄</button>
+      <button class="ok" onclick="teSave()">✅ 저장</button>
+    </div></div>`;
+  document.body.appendChild(dlg);
+
+  const ldlg = document.createElement('div');
+  ldlg.className = 'te-dlg'; ldlg.id = 'teLDlg';
+  ldlg.innerHTML = `<div class="te-box" style="width:min(900px,100%)">
+    <div class="te-hd"><b>🏷️ 고친 가격표</b><select id="teLBr">${brOpts(TBR)}</select><button class="te-x" onclick="document.getElementById('teLDlg').classList.remove('show')">×</button></div>
+    <div class="te-lhd"><button onclick="tePickAll(true)">✔ 모두 고르기</button><button onclick="tePickAll(false)">✕ 모두 빼기</button>
+      <button class="pr" onclick="tePrintPicked()">🖨️ 고른 것 인쇄 (<span id="tePN">0</span>장, 실제 크기)</button></div>
+    <div class="te-tip">카드를 눌러 고르기 · '열기' 로 다시 고치기 · 인쇄는 원래 가격표 크기 그대로 종이에 빽빽하게</div>
+    <div class="te-list" id="teList"></div></div>`;
+  document.body.appendChild(ldlg);
+  [dlg, ldlg].forEach(d => {
+    d.addEventListener('keydown', e => e.stopPropagation());
+    d.addEventListener('click', e => { if (e.target === d) d.classList.remove('show'); });
+  });
+
+  // ---------- 페이지 사진 픽셀 ----------
+  const PD = new Map();
+  async function pageData(id, page) {
+    const k = id + ':' + page;
+    if (PD.has(k)) return PD.get(k);
+    const num = String(page).padStart(3, '0');
+    const im = await loadImg(`designs/${id}/p${num}.webp`);
+    const W = im.naturalWidth, H = im.naturalHeight;
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.drawImage(im, 0, 0);
+    const data = g.getImageData(0, 0, W, H).data;
+    const ink = new Uint8Array(W * H), mid = new Uint8Array(W * H);
+    for (let i = 0, j = 0; i < data.length; i += 4, j++) {
+      const r = data[i], gg = data[i + 1], b = data[i + 2];
+      const lum = 0.299 * r + 0.587 * gg + 0.114 * b;
+      ink[j] = (lum < 120 || (r > 150 && gg < 90 && b < 90)) ? 1 : 0;
+      if (!ink[j] && lum < 200) mid[j] = 1;   // 사진의 중간색 (글자 아님)
+    }
+    const P = { im, W, H, data, ink, mid, dpi: W < H ? W / 8.5 : W / 11 };
+    PD.set(k, P);
+    if (PD.size > 4) PD.delete(PD.keys().next().value);
+    return P;
+  }
+
+  // ---------- 점선 칸 찾기 ----------
+  function gridLines(P) {
+    if (P.grid) return P.grid;
+    const { W, H, ink } = P;
+    const col = new Int32Array(W), row = new Int32Array(H);
+    for (let y = 0; y < H; y++) { const o = y * W; for (let x = 0; x < W; x++) if (ink[o + x]) { col[x]++; row[y]++; } }
+    // 점선 = 같은 길이 점이 고르게 반복 (점 길이 들쭉날쭉 정도 cv 가 작음). 사진 가장자리는 cv 가 큼
+    const cvOf = (get, len) => {
+      const runs = []; let cur = 0;
+      for (let i = 0; i < len; i++) { if (get(i)) cur++; else if (cur) { runs.push(cur); cur = 0; } }
+      if (cur) runs.push(cur);
+      if (runs.length < 12) return 9;
+      const m = runs.reduce((a, b) => a + b, 0) / runs.length;
+      return Math.sqrt(runs.reduce((a, b) => a + (b - m) ** 2, 0) / runs.length) / m;
+    };
+    const pick = (sum, n, len, lineGet) => {
+      const out = []; const D = Math.max(6, Math.round(n * 0.006));
+      for (let i = 0; i < n; i++) {
+        const nb = Math.max(i - D >= 0 ? sum[i - D] : 0, i + D < n ? sum[i + D] : 0);
+        if (sum[i] >= len * 0.22 && sum[i] - nb >= len * 0.15) {
+          if (out.length && i - out[out.length - 1][1] <= 4) out[out.length - 1][1] = i; else out.push([i, i]);
+        }
+      }
+      const lines = [];
+      for (const [a, b] of out) {
+        let best = -1, bcv = 9;
+        for (let i = Math.max(0, a - 8); i <= Math.min(n - 1, b + 8); i++) {
+          if (sum[i] < len * 0.3) continue;
+          const cv = cvOf(lineGet(i), len);
+          if (cv < bcv) { bcv = cv; best = i; }
+        }
+        let solid = -1;   // 꽉 찬 실선 (큰 간판 두 장 나누는 줄)
+        for (let i = Math.max(0, a - 3); i <= Math.min(n - 1, b + 3); i++) if (sum[i] >= len * 0.75 && (solid < 0 || sum[i] > sum[solid])) solid = i;
+        if (best >= 0 && bcv < 0.45) lines.push(best); else if (solid >= 0) lines.push(solid);
+      }
+      return lines;
+    };
+    P.grid = { xs: pick(col, W, H, x => y => ink[y * W + x]), ys: pick(row, H, W, y => x => ink[y * W + x]) };
+    return P.grid;
+  }
+  function cellAt(P, px, py) {
+    const { xs, ys } = gridLines(P);
+    const X = [0, ...xs, P.W], Y = [0, ...ys, P.H];
+    let x0 = 0, x1 = P.W, y0 = 0, y1 = P.H;
+    for (const x of X) { if (x <= px) x0 = Math.max(x0, x); else { x1 = x; break; } }
+    for (const y of Y) { if (y <= py) y0 = Math.max(y0, y); else { y1 = y; break; } }
+    if (x1 - x0 < P.W * 0.12) { x0 = 0; x1 = P.W; }
+    if (y1 - y0 < P.H * 0.06) { y0 = 0; y1 = P.H; }
+    return [x0, y0, x1 - x0, y1 - y0];
+  }
+
+
+  // 글자 줄 넓히기 (갤러리 growBox 와 같은 방식 — 큰 간판의 큰 글씨까지 되도록 칸 크기 기준)
+  function grow(P, sx, sy, cell) {
+    const { W, H, ink, mid } = P;
+    const at = (x, y) => (x >= 0 && y >= 0 && x < W && y < H) ? ink[y * W + x] : 0;
+    const md = (x, y) => (x >= 0 && y >= 0 && x < W && y < H) ? mid[y * W + x] : 0;
+    const maxW = Math.round(cell ? cell[2] : W * 0.45), maxH = Math.round(cell ? cell[3] * 0.6 : W * 0.14);
+    const colInk = (x0, x1, y) => { let m = 0; for (let x = x0; x <= x1; x++) m += md(x, y); if (m > (x1 - x0 + 1) * 0.3) return false; for (let x = x0; x <= x1; x++) if (at(x, y)) return true; return false; };
+    const rowInk = (y0, y1, x) => { let m = 0; for (let y = y0; y <= y1; y++) m += md(x, y); if (m > (y1 - y0 + 1) * 0.3) return false; for (let y = y0; y <= y1; y++) if (at(x, y)) return true; return false; };
+    let L = sx - 2, Rr = sx + 2, T = sy, B = sy;
+    for (let it = 0; it < 4; it++) {
+      let gap = 0; T = sy; for (let y = sy - 1; y > sy - maxH && y >= 0; y--) { if (colInk(L, Rr, y)) { T = y; gap = 0; } else if (++gap > 2) break; }
+      gap = 0; B = sy; for (let y = sy + 1; y < sy + maxH && y < H; y++) { if (colInk(L, Rr, y)) { B = y; gap = 0; } else if (++gap > 2) break; }
+      const h = B - T + 1, gapMax = Math.max(4, Math.round(Math.min(h * 0.3, cell ? cell[2] * 0.035 : 1e9)));
+      const isBorder = (x, g) => { if (g < h * 0.12) return false; let n = 0; for (let y = T; y <= B; y++) n += at(x, y); return n >= (B - T + 1) * 0.75 && !rowInk(T, B, x + (x < sx ? -3 : 3)); };
+      gap = 0; let nL = sx; for (let x = sx - 1; x > sx - maxW && x >= 0; x--) { if (rowInk(T, B, x)) { if (isBorder(x, gap)) break; nL = x; gap = 0; } else if (++gap > gapMax) break; }
+      gap = 0; let nR = sx; for (let x = sx + 1; x < sx + maxW && x < W; x++) { if (rowInk(T, B, x)) { if (isBorder(x, gap)) break; nR = x; gap = 0; } else if (++gap > gapMax) break; }
+      if (nL === L && nR === Rr) break;
+      L = nL; Rr = nR;
+    }
+    return { x: L, y: T, w: Rr - L + 1, h: B - T + 1 };
+  }
+
+  // 상자 양옆의 사진 조각 잘라내기 (중간색이 많거나 글자 없는 세로줄)
+  function trim(P, r) {
+    const bad = x => { let m = 0, k = 0; for (let y = r.y; y < r.y + r.h; y++) { const j = y * P.W + x; m += P.mid[j]; k += P.ink[j]; } return m > r.h * 0.12 || k === 0; };
+    let L = r.x, R = r.x + r.w - 1;
+    while (L < R && bad(L)) L++;
+    while (R > L && bad(R)) R--;
+    return { x: L, y: r.y, w: R - L + 1, h: r.h };
+  }
+  // ---------- 칸 안의 글자 줄 찾기 → 가격(가장 큰 줄) · 제목(그 위 줄들) ----------
+  function textLike(P, r) {
+    const { W, data, ink } = P;
+    let n = 0, wh = 0, other = 0, green = 0;
+    for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
+      const j = y * W + x, i = j * 4;
+      const R = data[i], G = data[i + 1], B = data[i + 2];
+      if (G > 110 && R < 110 && B < 110) green++;
+      if (ink[j]) { n++; continue; }
+      if (0.299 * R + 0.587 * G + 0.114 * B > 205) wh++; else other++;
+    }
+    const t = r.w * r.h;
+    return n / t > 0.05 && n / t < 0.8 && other / t < 0.14 && green / t < 0.01;
+  }
+  function detect(P, cell) {
+    const [cx, cy, cw, ch] = cell;
+    const ins = Math.round(Math.min(cw, ch) * 0.03);
+    const X0 = cx + ins, X1 = cx + cw - ins, Y0 = cy + ins, Y1 = cy + ch - ins;
+    const step = Math.max(3, Math.round(ch / 70));
+    const boxes = [], rej = [];
+    const inside = (L, x, y) => L.some(b => x >= b.x - 1 && x <= b.x + b.w + 1 && y >= b.y - 1 && y <= b.y + b.h + 1);
+    for (let y = Y0; y < Y1; y += step) for (let x = X0; x < X1; x += step) {
+      if (!P.ink[y * P.W + x] || inside(boxes, x, y) || inside(rej, x, y)) continue;
+      const g = trim(P, grow(P, x, y, cell));
+      if (!g) continue;
+      const r = { x: Math.max(X0, g.x), y: Math.max(Y0, g.y) };
+      r.w = Math.min(X1, g.x + g.w) - r.x; r.h = Math.min(Y1, g.y + g.h) - r.y;
+      if (r.w < 3 || r.h < 3) { rej.push(g); continue; }
+      const logo = r.y + r.h < cy + ch * 0.25 && r.x + r.w < cx + cw * 0.5;
+      if (r.h > ch * 0.42 || r.w > cw * 0.92) { rej.push({ x: x - step * 2, y: y - step * 2, w: step * 4, h: step * 4 }); continue; }   // 사진 덩어리 — 그 점만 건너뜀
+      if (logo || r.h < ch * 0.03 || r.w < r.h * 0.45 || !textLike(P, r)) { rej.push(r.w > cw * 0.5 || r.h > ch * 0.2 ? { x: x - step * 2, y: y - step * 2, w: step * 4, h: step * 4 } : r); continue; }
+      boxes.push(r);
+    }
+    window.__teDbg = { boxes, rej: rej.slice(0, 80) };
+    if (!boxes.length) return {};
+    const pb = boxes.reduce((a, b) => (b.h > a.h * 1.05 || (b.h >= a.h * 0.95 && b.y > a.y)) ? b : a);
+    const lo = pb.x - pb.w * 0.9, hi = pb.x + pb.w * 1.9;
+    const tl = boxes.filter(b => b !== pb && b.y + b.h <= pb.y + pb.h * 0.3 && b.x + b.w / 2 >= lo && b.x + b.w / 2 <= hi);
+    const out = { pb: [pb.x, pb.y, pb.w, pb.h], pc: inkColor(P, pb), sup: ch >= P.H * 0.3 ? 1 : 0 };
+    if (tl.length) {
+      const x = Math.min(...tl.map(b => b.x)), y = Math.min(...tl.map(b => b.y));
+      const x2 = Math.max(...tl.map(b => b.x + b.w)), y2 = Math.max(...tl.map(b => b.y + b.h));
+      const hs = tl.map(b => b.h).sort((a, b) => a - b);
+      out.tb = [x, y, x2 - x, y2 - y]; out.tl = hs[hs.length >> 1];
+    }
+    return out;
+  }
+  function inkColor(P, r) {
+    let red = 0, n = 0;
+    for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
+      const j = y * P.W + x; if (!P.ink[j]) continue; n++;
+      const i = j * 4; if (P.data[i] > 150 && P.data[i + 1] < 100 && P.data[i + 2] < 100) red++;
+    }
+    return n && red / n > 0.4 ? '#d71920' : '#111111';
+  }
+
+  // ---------- 새 글자 새기기 ----------
+  const FONT = (w, fs) => `${w} ${Math.max(6, fs).toFixed(1)}px Arial, Helvetica, sans-serif`;
+  function wrap(g, text, fs, maxW) {
+    g.font = FONT(800, fs);
+    const lines = [];
+    for (const para of String(text).split(/\n/)) {
+      const words = para.trim().split(/\s+/).filter(Boolean);
+      let cur = '';
+      for (const w of words) {
+        const t = cur ? cur + ' ' + w : w;
+        if (g.measureText(t).width <= maxW || !cur) cur = t; else { lines.push(cur); cur = w; }
+      }
+      if (cur) lines.push(cur);
+    }
+    return lines;
+  }
+  function paintRec(g, rec) {
+    const [cx, cy, cw, ch] = rec.c;
+    const ins = Math.round(Math.min(cw, ch) * 0.03);
+    const colL = cx + ins, colR = cx + cw - ins;
+    const span = (ctr, w) => { const half = Math.min(ctr - colL, colR - ctr); return Math.max(w, half * 2); };
+    if (rec.title && rec.tb) {
+      const [x, y, w, h] = rec.tb;
+      const ctr = x + w / 2, maxW = span(ctr, w);
+      let fs = (rec.tl || h) / 0.74, lines;
+      for (let i = 0; i < 40; i++) {
+        lines = wrap(g, rec.title, fs, maxW);
+        const widest = Math.max(...lines.map(l => g.measureText(l).width));
+        if (lines.length * fs * 1.08 <= h * 1.05 + fs * 0.2 && widest <= maxW) break;
+        fs *= 0.93;
+      }
+      g.font = FONT(800, fs);
+      const widest = Math.max(w, ...lines.map(l => g.measureText(l).width));
+      const pad = Math.round(fs * 0.12);
+      g.fillStyle = '#fff';
+      g.fillRect(Math.max(colL, ctr - widest / 2 - pad), y - pad, Math.min(colR - colL, widest + pad * 2), h + pad * 2);
+      g.fillStyle = '#111'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      const lh = fs * 1.08, top = y + h / 2 - (lines.length * lh) / 2;
+      lines.forEach((l, i) => g.fillText(l, ctr, top + lh * (i + 0.5)));
+    }
+    if (rec.price && rec.pb) {
+      const [x, y, w, h] = rec.pb;
+      const ctr = x + w / 2, maxW = span(ctr, w);
+      const m = rec.sup && /^(\$?\d+)\.(\d\d)$/.exec(rec.price);   // 큰 간판: $11⁹⁹ 처럼 센트 작게 위로
+      let fs = h / 0.72;
+      const meas = f => { g.font = FONT(800, f); if (!m) return g.measureText(rec.price).width;
+        const a = g.measureText(m[1]).width; g.font = FONT(800, f * 0.55); return a + g.measureText(m[2]).width + f * 0.04; };
+      let tw = meas(fs);
+      if (tw > maxW) { fs *= maxW / tw; tw = meas(fs); }
+      const pad = Math.round(h * 0.14);
+      const bw = Math.min(colR - colL, Math.max(w + pad * 0.6, tw + pad * 2));
+      g.fillStyle = '#fff';
+      g.fillRect(Math.max(colL, ctr - bw / 2), y - pad, bw, h + pad * 2);
+      g.fillStyle = rec.pc || '#111';
+      if (!m) { g.font = FONT(800, fs); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(rec.price, ctr, y + h / 2 + fs * 0.03); }
+      else {
+        const x0 = ctr - tw / 2; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+        g.font = FONT(800, fs); const base = y + h; g.fillText(m[1], x0, base);
+        const a = g.measureText(m[1]).width; g.font = FONT(800, fs * 0.55); g.fillText(m[2], x0 + a + fs * 0.04, base - fs * 0.72 + fs * 0.55 * 0.72);
+      }
+    }
+    g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+  }
+
+  // ---------- 저장 데이터 ----------
+  const keyOf = (id, page, c) => `${id}~${page}~${c[0]}~${c[1]}`;
+  function eff(key) {
+    const b = (TE[TBR] || {})[key], a = (TE.ALL || {})[key];
+    if (b) return Object.assign({ _br: TBR }, b);
+    if (a) return Object.assign({ _br: 'ALL' }, a);
+    return null;
+  }
+  function allKeys() { return [...new Set([...Object.keys(TE[TBR] || {}), ...Object.keys(TE.ALL || {})])]; }
+  function recsForPage(id, page) {
+    const pre = id + '~' + page + '~';
+    return allKeys().filter(k => k.startsWith(pre)).map(k => Object.assign({ key: k }, eff(k))).filter(r => r.c);
+  }
+  async function loadTE(force) {
+    if (!force && Date.now() - TE_AT < 20000) return;
+    try {
+      await waitAuthHelper();
+      const r = await fetch(`${FB_DB}/${TE_PATH}.json?t=${Date.now()}`, { cache: 'no-store' });
+      if (r.ok) { TE = (await r.json()) || {}; TE_AT = Date.now(); }
+    } catch (e) {}
+    updCounts();
+  }
+  function updCounts() {
+    const n = allKeys().length;
+    document.querySelectorAll('.teN').forEach(s => s.textContent = n);
+    badgeThumbs();
+  }
+  function badgeThumbs() {
+    const cnt = {};
+    for (const k of allKeys()) { const [id, p] = k.split('~'); cnt[id + ':' + p] = (cnt[id + ':' + p] || 0) + 1; }
+    document.querySelectorAll('.design.open .page-card').forEach(card => {
+      const id = card.closest('.design').dataset.id, page = card.dataset.page;
+      let b = card.querySelector('.tbadge'); const n = cnt[id + ':' + page] || 0;
+      if (n && !b) { b = document.createElement('span'); b.className = 'tbadge'; card.appendChild(b); }
+      if (b) { if (n) b.textContent = '🏷️ ' + n; else b.remove(); }
+    });
+  }
+
+  // ---------- 합친 사진 (옛 가격 박스 + 고친 가격표) ----------
+  function drawLegacy(g, id, page, W, H) {
+    for (const ov of (OVERLAYS[ovKey(id, page)] || [])) {
+      const fs = (ov.fontSize || 0.10) * W;
+      g.font = `900 ${fs}px "Arial Black", Arial, sans-serif`;
+      const text = String(ov.text || ''), padX = fs * 0.3, padY = fs * 0.15;
+      const tw = g.measureText(text).width;
+      const x = (+ov.x || 0) * W, y = (+ov.y || 0) * H;
+      const bw = Math.max(tw + padX * 2, fs, (+ov.w || 0) * W), bh = Math.max(fs * 1.05 + padY * 2, (+ov.h || 0) * H);
+      g.fillStyle = '#fff'; g.fillRect(x, y, bw, bh);
+      g.fillStyle = '#dc2626'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(text, x + bw / 2, y + bh / 2 + fs * 0.04);
+    }
+    g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+  }
+  async function composite(id, page) {
+    const P = await pageData(id, page);
+    const c = document.createElement('canvas'); c.width = P.W; c.height = P.H;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, P.W, P.H); g.drawImage(P.im, 0, 0);
+    drawLegacy(g, id, page, P.W, P.H);
+    for (const rec of recsForPage(id, page)) {
+      const [x, y, w, h] = rec.c;
+      g.fillStyle = '#fff'; g.fillRect(x, y, w, h);
+      g.drawImage(P.im, x, y, w, h, x, y, w, h);   // 그 칸은 깨끗한 원본에서 다시 (옛 박스 지움)
+      paintRec(g, rec);
+    }
+    return { c, P };
+  }
+  function tagCanvas(P, rec) {
+    const [x, y, w, h] = rec.c;
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
+    g.drawImage(P.im, x, y, w, h, 0, 0, w, h);
+    g.translate(-x, -y); paintRec(g, rec);
+    return c;
+  }
+
+  // ---------- 라이트박스: 누르면 그 한 장 ----------
+  let LB_URL = null, LB_SEQ = 0;
+  async function refreshLb() {
+    const item = LB_LIST[LB_IDX]; if (!item) return;
+    const seq = ++LB_SEQ;
+    const has = recsForPage(item.id, item.page).length || (OVERLAYS[ovKey(item.id, item.page)] || []).length;
+    const img = document.getElementById('lbImg');
+    if (!has) return;
+    try {
+      const { c } = await composite(item.id, item.page);
+      if (seq !== LB_SEQ) return;
+      c.toBlob(b => { if (seq !== LB_SEQ || !b) return; if (LB_URL) URL.revokeObjectURL(LB_URL); LB_URL = URL.createObjectURL(b); img.onload = null; img.src = LB_URL; }, 'image/jpeg', 0.92);
+    } catch (e) {}
+  }
+  const _show = showLb;
+  showLb = function () { _show(); refreshLb(); loadTE().then(() => refreshLb()); };
+  document.getElementById('lbStage').addEventListener('click', e => {
+    const stage = e.currentTarget;
+    if (stage.classList.contains('editing')) return;
+    const img = document.getElementById('lbImg');
+    const r = img.getBoundingClientRect();
+    const fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
+    if (fx < 0 || fy < 0 || fx > 1 || fy > 1) return;
+    openTag(fx, fy);
+  });
+  document.getElementById('teTbBr').onchange = e => setBranch(e.target.value);
+  function setBranch(b) {
+    TBR = b; localStorage.setItem('kmTagBranch', b);
+    ['teTbBr', 'teBr', 'teLBr'].forEach(id => { const s = document.getElementById(id); if (s) s.value = b; });
+    updCounts(); refreshLb();
+  }
+  document.getElementById('teLBr').onchange = e => { setBranch(e.target.value); renderList(); };
+
+  // ---------- 가격표 편집 창 ----------
+  let CUR = null;   // { P, id, page, key, rec, mode }
+  async function openTag(fx, fy) {
+    const item = LB_LIST[LB_IDX]; if (!item) return;
+    await loadTE();
+    const P = await pageData(item.id, item.page);
+    const c = cellAt(P, Math.round(fx * P.W), Math.round(fy * P.H));
+    const key = keyOf(item.id, item.page, c);
+    const old = eff(key);
+    const rec = old ? Object.assign({}, old) : Object.assign({ d: item.id, p: item.page, c }, detect(P, c));
+    CUR = { P, id: item.id, page: item.page, key, rec, mode: 'price', title: item.title };
+    document.getElementById('tePrice').value = rec.price || '';
+    document.getElementById('teTitle').value = rec.title || '';
+    document.getElementById('teAll').checked = old ? old._br === 'ALL' : false;
+    document.getElementById('teBr').value = TBR;
+    setMode('price');
+    note(old ? `✏️ ${old._br === 'ALL' ? '모든 지점' : BR_NAME[TBR]} 가격 — ${old.by || ''} ${fmtD(old.at)}` :
+               (!rec.pb ? '가격 글자를 못 찾았어요 — 사진에서 가격을 눌러 주세요' : ''));
+    if (!ME.canEdit) note('🔒 매니저 로그인 시 저장 가능 (인쇄는 누구나)');
+    dlg.classList.add('show');
+    drawPrev();
+    glog('teOpen', { key });
+    setTimeout(() => document.getElementById('tePrice').focus(), 60);
+  }
+  const fmtD = at => { if (!at) return ''; const d = new Date(at); return (d.getMonth() + 1) + '/' + d.getDate(); };
+  function note(t) { document.getElementById('teNote').textContent = t || ''; }
+  function setMode(m) { if (CUR) CUR.mode = m; dlg.querySelectorAll('.te-pick button').forEach(b => b.classList.toggle('on', b.dataset.m === m)); }
+  dlg.querySelectorAll('.te-pick button').forEach(b => b.onclick = () => {
+    setMode(b.dataset.m);
+    if (CUR && b.dataset.m === 'title') { CUR.rec.tb = null; drawPrev(); note('제목 글자 줄을 차례로 누르세요 (여러 줄이면 모두)'); }
+    else note('가격 글자를 누르세요');
+  });
+  function readInputs() {
+    if (!CUR) return;
+    CUR.rec.price = fmtPrice(document.getElementById('tePrice').value);
+    CUR.rec.title = document.getElementById('teTitle').value.trim().toUpperCase();
+  }
+  ['tePrice', 'teTitle'].forEach(id => document.getElementById(id).addEventListener('input', () => { readInputs(); drawPrev(); }));
+  document.getElementById('tePrice').addEventListener('keydown', e => { if (e.key === 'Enter') teSave(); });
+  document.getElementById('teBr').onchange = e => { setBranch(e.target.value); if (CUR) { const o = eff(CUR.key); if (o) { CUR.rec = Object.assign({}, o); document.getElementById('tePrice').value = o.price || ''; document.getElementById('teTitle').value = o.title || ''; } drawPrev(); } };
+  function drawPrev(outline = true) {
+    if (!CUR) return;
+    const cv = document.getElementById('teCv');
+    const t = tagCanvas(CUR.P, CUR.rec);
+    cv.width = t.width; cv.height = t.height;
+    const g = cv.getContext('2d'); g.drawImage(t, 0, 0);
+    if (!outline) return;
+    const [cx, cy] = CUR.rec.c;
+    g.setLineDash([8, 6]); g.lineWidth = Math.max(2, t.width / 250);
+    if (CUR.rec.pb && !CUR.rec.price) { g.strokeStyle = '#f59e0b'; const [x, y, w, h] = CUR.rec.pb; g.strokeRect(x - cx - 3, y - cy - 3, w + 6, h + 6); }
+    if (CUR.rec.tb && !CUR.rec.title) { g.strokeStyle = '#3b82f6'; const [x, y, w, h] = CUR.rec.tb; g.strokeRect(x - cx - 3, y - cy - 3, w + 6, h + 6); }
+  }
+  document.getElementById('teCv').addEventListener('click', e => {
+    if (!CUR) return;
+    const cv = e.currentTarget, r = cv.getBoundingClientRect();
+    const px = Math.round(CUR.rec.c[0] + (e.clientX - r.left) / r.width * cv.width);
+    const py = Math.round(CUR.rec.c[1] + (e.clientY - r.top) / r.height * cv.height);
+    let b = null;   // 누른 곳 가까운 글자에서 시작
+    const R = Math.round(CUR.rec.c[2] * 0.04);
+    for (let d = 0; d <= R && !b; d += 2) for (const [dx, dy] of [[0, 0], [d, 0], [-d, 0], [0, d], [0, -d]]) {
+      if (CUR.P.ink[(py + dy) * CUR.P.W + px + dx]) { b = trim(CUR.P, grow(CUR.P, px + dx, py + dy, CUR.rec.c)); break; }
+    }
+    if (!b) return;
+    const box = [b.x, b.y, b.w, b.h];
+    if (CUR.mode === 'price') { CUR.rec.pb = box; CUR.rec.pc = inkColor(CUR.P, b); note('✓ 가격 자리 지정됨'); }
+    else {
+      const t = CUR.rec.tb;
+      if (!t) { CUR.rec.tb = box; CUR.rec.tl = b.h; }
+      else { const x = Math.min(t[0], b.x), y = Math.min(t[1], b.y); CUR.rec.tb = [x, y, Math.max(t[0] + t[2], b.x + b.w) - x, Math.max(t[1] + t[3], b.y + b.h) - y]; CUR.rec.tl = Math.min(CUR.rec.tl || b.h, b.h); }
+      note('✓ 제목 자리 지정됨 (더 누르면 늘어남)');
+    }
+    drawPrev();
+  });
+
+  window.teClose = () => { dlg.classList.remove('show'); CUR = null; };
+  window.teSave = async () => {
+    if (!CUR) return;
+    readInputs();
+    if (!ME.canEdit) { alert('🔒 매니저 로그인이 필요합니다'); return; }
+    const all = document.getElementById('teAll').checked;
+    const br = all ? 'ALL' : TBR;
+    const r = CUR.rec;
+    const body = (r.price || r.title) ? { d: CUR.id, p: CUR.page, c: r.c, pb: r.pb || null, tb: r.tb || null, tl: r.tl || null, pc: r.pc || null, sup: r.sup || 0,
+      price: r.price || '', title: r.title || '', by: ME.name || '?', at: Date.now() } : null;
+    if (body && r.price && !r.pb) { alert('가격 자리를 먼저 지정해 주세요 (사진에서 옛 가격을 누르기)'); return; }
+    if (body && r.title && !r.tb) { alert('제목 자리를 먼저 지정해 주세요 (🔤 제목 자리 지정 → 사진에서 제목 누르기)'); return; }
+    try {
+      const res = await fetch(`${FB_DB}/${TE_PATH}/${br}/${encodeURIComponent(CUR.key)}.json`,
+        { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      if (!res.ok) throw new Error(res.status);
+      TE[br] = TE[br] || {};
+      if (body) TE[br][CUR.key] = body; else delete TE[br][CUR.key];
+      // 모든 지점으로 저장하면 이 지점만의 옛 값은 지움 (헷갈리지 않게)
+      if (all && TE[TBR] && TE[TBR][CUR.key]) {
+        await fetch(`${FB_DB}/${TE_PATH}/${TBR}/${encodeURIComponent(CUR.key)}.json`, { method: 'DELETE' });
+        delete TE[TBR][CUR.key];
+      }
+      if (body && !PICK.includes(CUR.key)) { PICK.push(CUR.key); savePick(); }
+      glog('teSave', { br, key: CUR.key });
+      showToast(body ? `✅ 저장됨 — ${all ? '모든 지점' : BR_NAME[TBR]}` : '↩️ 원래대로 저장됨');
+      updCounts(); refreshLb(); teClose();
+    } catch (e) {
+      glog('teSaveFail', { msg: String(e.message) });
+      alert('⚠️ 저장 실패 — 인터넷·로그인 확인 후 다시 (' + e.message + ')');
+    }
+  };
+  window.teReset = async () => {
+    if (!CUR) return;
+    document.getElementById('tePrice').value = ''; document.getElementById('teTitle').value = '';
+    readInputs();
+    const br = eff(CUR.key) ? eff(CUR.key)._br : TBR;
+    document.getElementById('teAll').checked = br === 'ALL';
+    PICK = PICK.filter(k => k !== CUR.key); savePick();
+    await teSave();
+  };
+  window.teAddPick = () => {
+    if (!CUR) return;
+    if (!PICK.includes(CUR.key)) { PICK.push(CUR.key); savePick(); }
+    showToast('🧺 인쇄할 것에 담김 — 🏷️ 고친 가격표에서 인쇄');
+  };
+
+  // ---------- 인쇄 (숨긴 iframe — 사진이 다 뜬 뒤 인쇄) ----------
+  function printHtml(bodyHtml, extraCss) {
+    const old = document.getElementById('tePrintFrame'); if (old) old.remove();
+    const f = document.createElement('iframe');
+    f.id = 'tePrintFrame';
+    f.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0';
+    document.body.appendChild(f);
+    const d = f.contentDocument;
+    d.open();
+    d.write(`<!doctype html><html><head><meta charset="utf-8"><style>
+      @page{size:letter;margin:0.25in} html,body{margin:0;padding:0;background:#fff}
+      img{display:block} ${extraCss || ''}</style></head><body>${bodyHtml}</body></html>`);
+    d.close();
+    const imgs = [...d.images];
+    Promise.all(imgs.map(im => im.complete ? 1 : new Promise(r => { im.onload = im.onerror = r; }))).then(() => {
+      setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { alert('인쇄 창을 못 열었어요: ' + e.message); } }, 150);
+    });
+  }
+  async function tagsHtml(keys) {
+    const out = [];
+    for (const k of keys) {
+      const rec = eff(k); if (!rec || !rec.c) continue;
+      const P = await pageData(rec.d, rec.p);
+      const c = tagCanvas(P, rec);
+      out.push(`<img class="t" src="${c.toDataURL('image/png')}" style="width:${(c.width / P.dpi).toFixed(3)}in;height:${(c.height / P.dpi).toFixed(3)}in">`);
+    }
+    return out.join('');
+  }
+  const TAG_CSS = '.t{display:inline-block;margin:0 0.04in 0.04in 0;vertical-align:top;break-inside:avoid;outline:1px dashed #999}';
+  window.tePrintOne = async () => {
+    if (!CUR) return;
+    readInputs();
+    const P = CUR.P, c = tagCanvas(P, CUR.rec);
+    glog('tePrint', { n: 1 });
+    printHtml(`<img class="t" src="${c.toDataURL('image/png')}" style="width:${(c.width / P.dpi).toFixed(3)}in;height:${(c.height / P.dpi).toFixed(3)}in">`, TAG_CSS);
+  };
+  window.tePrintPicked = async () => {
+    const keys = PICK.filter(k => eff(k));
+    if (!keys.length) { alert('고른 가격표가 없습니다'); return; }
+    glog('tePrint', { n: keys.length });
+    showToast('🖨️ 인쇄 준비 중…');
+    printHtml(await tagsHtml(keys), TAG_CSS);
+  };
+  window.tePrintPage = async () => {
+    const item = LB_LIST[LB_IDX]; if (!item) return;
+    glog('tePrintPage');
+    const { c } = await composite(item.id, item.page);
+    printHtml(`<img src="${c.toDataURL('image/jpeg', 0.95)}" style="width:8in;max-height:10.4in;object-fit:contain;margin:0 auto">`);
+  };
+  // 예전 '인쇄 모음' (페이지 여러 장) 도 같은 방식으로 — 고친 가격 들어간 사진으로
+  window.printBag = async function () {
+    if (!BAG.length) { alert('인쇄할 페이지가 없습니다. 먼저 페이지를 선택하세요.'); return; }
+    await loadShared(); await loadTE(true);
+    const layout = parseInt(document.getElementById('layoutSel').value, 10) || 1;
+    showToast('🖨️ 인쇄 준비 중…');
+    const cells = [];
+    for (const it of BAG) { const { c } = await composite(it.id, it.page); cells.push(c.toDataURL('image/jpeg', 0.92)); }
+    const cols = layout >= 4 ? 2 : 1, rows = Math.ceil(layout / cols);
+    const pages = [];
+    for (let i = 0; i < cells.length; i += layout) {
+      pages.push(`<div class="pg">${cells.slice(i, i + layout).map(s => `<div class="cl"><img src="${s}"></div>`).join('')}</div>`);
+    }
+    glog('printBag', { n: BAG.length });
+    printHtml(pages.join(''), `.pg{width:8in;height:10.45in;display:grid;grid-template-columns:repeat(${cols},1fr);grid-template-rows:repeat(${rows},1fr);gap:0.08in;page-break-after:always;break-after:page}
+      .cl{display:flex;align-items:center;justify-content:center;overflow:hidden}.cl img{max-width:100%;max-height:100%;object-fit:contain}`);
+  };
+
+  // ---------- 고친 가격표 목록 ----------
+  window.teOpenList = async () => {
+    await loadTE(true);
+    document.getElementById('teLBr').value = TBR;
+    ldlg.classList.add('show');
+    renderList();
+  };
+  window.tePickAll = on => { PICK = on ? allKeys() : []; savePick(); renderList(); };
+  async function renderList() {
+    const keys = allKeys().sort((a, b) => (eff(b).at || 0) - (eff(a).at || 0));
+    const box = document.getElementById('teList');
+    document.getElementById('tePN').textContent = PICK.filter(k => eff(k)).length;
+    if (!keys.length) { box.innerHTML = '<div style="color:#64748b;padding:14px">아직 고친 가격표가 없습니다 — 페이지에서 가격표를 눌러 고치세요</div>'; return; }
+    box.innerHTML = keys.map(k => {
+      const r = eff(k), on = PICK.includes(k);
+      const d = DESIGNS.find(x => x.id === r.d);
+      return `<div class="te-card${on ? ' on' : ''}" data-k="${escHtml(k)}"><img alt=""><span class="ck">${on ? '✓' : ''}</span>
+        <button class="op" data-open="1">열기</button>
+        <div class="nm">${escHtml(r.price || '')} ${escHtml(r.title || '')}</div>
+        <div class="sub">${r._br === 'ALL' ? '모든 지점' : BR_NAME[TBR]} · ${escHtml((d && d.title) || r.d)} p${r.p} · ${escHtml(r.by || '')} ${fmtD(r.at)}</div></div>`;
+    }).join('');
+    box.querySelectorAll('.te-card').forEach(card => {
+      const k = card.dataset.k;
+      card.onclick = e => {
+        if (e.target.dataset.open) { openFromList(k); return; }
+        PICK = PICK.includes(k) ? PICK.filter(x => x !== k) : [...PICK, k]; savePick();
+        card.classList.toggle('on'); card.querySelector('.ck').textContent = PICK.includes(k) ? '✓' : '';
+        document.getElementById('tePN').textContent = PICK.filter(x => eff(x)).length;
+      };
+    });
+    for (const card of box.querySelectorAll('.te-card')) {   // 작은 사진은 하나씩 그림
+      const r = eff(card.dataset.k);
+      try { const P = await pageData(r.d, r.p); const c = tagCanvas(P, r); const s = document.createElement('canvas');
+        const sc = 300 / c.width; s.width = 300; s.height = Math.round(c.height * sc); s.getContext('2d').drawImage(c, 0, 0, s.width, s.height);
+        card.querySelector('img').src = s.toDataURL('image/jpeg', 0.85); } catch (e) {}
+    }
+  }
+  async function openFromList(k) {
+    const r = eff(k); if (!r) return;
+    ldlg.classList.remove('show');
+    openLb(r.d, r.p);
+    const P = await pageData(r.d, r.p);
+    await openTag((r.c[0] + r.c[2] / 2) / P.W, (r.c[1] + r.c[3] / 2) / P.H);
+  }
+
+  // 갤러리 목록 작은 사진에도 '🏷️ N' 표시
+  const _mark = markEditedCards;
+  markEditedCards = function () { _mark(); badgeThumbs(); };
+  window.__te = { cellAt, detect, pageData, composite, tagCanvas, eff, get TE() { return TE; }, loadTE, recsForPage };
+  loadTE(true);
+})();

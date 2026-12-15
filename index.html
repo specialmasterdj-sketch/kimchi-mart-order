@@ -448,7 +448,7 @@ input { font-family:inherit; }
   </div>
 </div>
 
-<script src="products.js?v=20261215d"></script>
+<script src="products.js?v=20261215e"></script>
 <script src="vendor_barcodes.js?v=20261215e"></script>
 <script src="pulmuone_products.js?v=20261011"></script>
 <script>
@@ -1037,6 +1037,8 @@ function openPd(vendorId, productId){
   if (p.caseCode)  _pdRow('박스 바코드','Case barcode','Cód. caja', p.caseCode);
   if (p.srp)       _pdRow('권장 판매가 (SRP)','Suggested retail','Precio sugerido', '$' + Number(p.srp).toFixed(2));
   if (p.pallet)    _pdRow('팔레트 (CS)','CS / pallet','CS / paleta', p.pallet);
+  if (p.abv)       _pdRow('도수','Alcohol','Alcohol', p.abv + '%');
+  if (p.desc || p.descEn) _pdRow('설명','About','Descripción', (currentLang === 'ko' ? (p.desc || p.descEn) : (p.descEn || p.desc)));
   if (p.origin)    _pdRow('원산지','Origin','Origen', p.origin);
   if (p.storage)   _pdRow('보관','Storage','Almacenaje', p.storage);
   if (p.shelfLife) _pdRow('유통기한','Shelf life','Vida útil', p.shelfLife);

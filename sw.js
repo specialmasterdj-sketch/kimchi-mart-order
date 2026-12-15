@@ -1,4 +1,4 @@
-const CACHE_NAME = 'km-order-v233';   // 🔢 벤더 품번↔바코드 표: 헐리우드 12/15 POS 로 갱신 (2026-12-15)
+const CACHE_NAME = 'km-order-v234';   // 🔴 다른 지점 오더 방지: 10분 뒤 본인 지점 복귀 + 경고 테두리 + 담기 전 확인 (2026-12-15)
 // 이미지 전용 캐시. v2 = 이전 버전(v1)이 외부 Wismettac 이미지를 no-cors 로
 // 가로채 캐시했던 깨진 opaque/error 응답을 전부 폐기하기 위해 이름을 올림.
 const IMG_CACHE = 'km-order-img-v2';

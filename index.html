@@ -449,6 +449,7 @@ input { font-family:inherit; }
 </div>
 
 <script src="products.js?v=20261215a"></script>
+<script src="vendor_barcodes.js?v=20261215a"></script>
 <script src="pulmuone_products.js?v=20261011"></script>
 <script>
 // 🟢 2026-10-28 사장님: "남대문 안의 풀무원 코너는 그대로 두고, 밖으로도 빼서 하나의 벤더로 따로 오더할 수 있게 — 해태 밑에"
@@ -1455,6 +1456,8 @@ function browseTilesHtml(v, all){
 function loadMoreBrowse(){
   const grid = document.querySelector('.product-grid'); if (!grid) return;
   const v = VENDORS[state.vendor]; if (!v) return;
+  // 🔢 벤더 품번↔바코드 표(vendor_barcodes.js)를 이 벤더 상품에 얹는다 — 상품 수가 바뀔 때만 실제로 돈다
+  if (window.kmVbc) window.kmVbc.applyVendor(state.vendor);
   const all = filterBrowseProducts(v);
   const btn = grid.querySelector('#browse-more'); if (!btn) return;
   const have = grid.querySelectorAll('.product-tile').length;

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'km-order-v231';   // 🖼 한미·CJ 주문앱: 깨끗한 상품 사진 + 글자 카드 (2026-12-15)
+const CACHE_NAME = 'km-order-v232';   // 🔢 벤더 품번↔바코드 표 (POS 기준 19,691건) (2026-12-15)
 // 이미지 전용 캐시. v2 = 이전 버전(v1)이 외부 Wismettac 이미지를 no-cors 로
 // 가로채 캐시했던 깨진 opaque/error 응답을 전부 폐기하기 위해 이름을 올림.
 const IMG_CACHE = 'km-order-img-v2';

@@ -254,6 +254,7 @@
 
 <div class="toast" id="toast"></div>
 
+<script src="vendor_barcodes.js?v=20261215a"></script>
 <script src="hanmi_products.js?v=20261215a"></script>
 <script src="cj_products.js?v=20261215a"></script>
 <script>window.KM_PC_ONLY = 1;</script><script src="recommend.js?v=20261206c"></script>
@@ -592,6 +593,8 @@ function debouncedSearch(event){
 }
 
 function render(){
+  // 🔢 벤더 품번↔바코드 표를 처음 한 번 얹는다 (vendor_barcodes.js)
+  if (window.kmVbc && !render._vbc){ render._vbc = 1; try { window.kmVbc.applyTo('wang', PRODUCTS); } catch(e){} }
   CUR_CAT = $('cat-select').value;
   const raw = ($('search').value || '').trim().toLowerCase();
   const q = hangulDecompose(raw);

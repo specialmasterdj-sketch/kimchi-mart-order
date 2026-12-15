@@ -233,6 +233,7 @@
 <!-- 🔁 입고·주문·판매·매입가 띠 (2026-10-08) — index.html 과 같은 모듈 -->
 <script src="recv.js?v=7"></script>
 <script src="order-log.js?v=1"></script>
+<script src="vendor_barcodes.js?v=20261215a"></script>
 <script src="product-images.js?v=20261215c"></script>
 <!-- 🆕 신제품은 이제 rheebros_products.js 안의 isNew 로 들어온다 (2026-10-08 사이트 카탈로그 도입). 손으로 넣던 57개 덩이 제거. -->
 
@@ -598,6 +599,8 @@ function debouncedSearch(event){
 }
 
 function render(){
+  // 🔢 벤더 품번↔바코드 표를 처음 한 번 얹는다 (vendor_barcodes.js)
+  if (window.kmVbc && !render._vbc){ render._vbc = 1; try { window.kmVbc.applyTo('rhee_full', PRODUCTS); } catch(e){} }
   CUR_CAT = $('cat-select').value;
   const raw = ($('search').value || '').trim().toLowerCase();
   const q = hangulDecompose(raw);

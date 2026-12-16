@@ -24875,7 +24875,16 @@ wang: {
       { id: "99381", brand: "WISMETTAC", name: "SKEWER TEPPO KUSHI 18CM 250 PC", nameKr: "", size: "40/ 250 PC", category: "wis-supplies", avgQty: 0, price: 0, barcode: "", minOrder: "1", image: "https://ecatalog.wismettacusa.com/upload/img/m/3512395435ef37ff658c991.28251855.jpg" },
       { id: "52467", brand: "WISMETTAC", name: "SUSHI OKE 4H MIKAGE BODY 36.8CM FUKUSUKE", nameKr: "", size: "10/ 10 PC", category: "wis-supplies", avgQty: 0, price: 0, barcode: "", minOrder: "1", image: "https://ecatalog.wismettacusa.com/upload/img/m/2621673665c252dc8bff635.28470939.jpg" },
       { id: "52468", brand: "WISMETTAC", name: "SUSHI OKE 4F MIKAGE LID FUKUSUKE", nameKr: "", size: "10/ 10 PC", category: "wis-supplies", avgQty: 0, price: 0, barcode: "", minOrder: "1", image: "https://ecatalog.wismettacusa.com/upload/img/m/5805127775c252de5e125b4.27772995.jpg" },
-      { id: "54136A", brand: "WISMETTAC", name: "SUSHI TRAY BK-1.0 BODY & LID BLK 400SET", nameKr: "", size: "8/ 50 PC", category: "wis-supplies", avgQty: 0, price: 0, barcode: "", minOrder: "8", image: "https://ecatalog.wismettacusa.com/upload/img/m/21929946667f7fbd6d25591.62760667.jpg" }
+      { id: "54136A", brand: "WISMETTAC", name: "SUSHI TRAY BK-1.0 BODY & LID BLK 400SET", nameKr: "", size: "8/ 50 PC", category: "wis-supplies", avgQty: 0, price: 0, barcode: "", minOrder: "8", image: "https://ecatalog.wismettacusa.com/upload/img/m/21929946667f7fbd6d25591.62760667.jpg" },
+      { id: "49057P", brand: "WISMETTAC", name: "KOREAN SEASONED SEAWEED ORGANIC 10P SK", nameKr: "", size: "12/ 40 G", category: "wis-food", avgQty: 0, price: 0, barcode: "074410490584", minOrder: "1", image: "" },
+      { id: "67272", brand: "WISMETTAC", name: "HI-CHEW STD POUCH HOLIDAY MIX", nameKr: "", size: "11/ 1.76 OZ", category: "wis-food", avgQty: 0, price: 0, barcode: "850070015486", minOrder: "1", image: "" },
+      { id: "77590A", brand: "WISMETTAC", name: "GUMMY CHOCO FRUITS MIX MEIJI", nameKr: "", size: "8/ 6/ 2.85 OZ", category: "wis-food", avgQty: 0, price: 0, barcode: "6940996703292", minOrder: "1", image: "" },
+      { id: "21697", brand: "WISMETTAC", name: "EEL SAUCE SUSHI SAUCE 11.6OZ SK", nameKr: "", size: "12/ 11.6 OZ", category: "wis-seasoning", avgQty: 0, price: 0, barcode: "074410216979", minOrder: "1", image: "" },
+      { id: "49549F", brand: "WISMETTAC", name: "NORI ORGANIC FULL 10SH X 10PK SK", nameKr: "", size: "3/ 100 SH", category: "wis-food", avgQty: 0, price: 0, barcode: "074410495534", minOrder: "1", image: "" },
+      { id: "67250", brand: "WISMETTAC", name: "POCKY HOLIDAY BUNDLE (2026) 1.28LB GLICO", nameKr: "", size: "12/ 1.28 LB", category: "wis-food", avgQty: 0, price: 0, barcode: "073141171151", minOrder: "1", image: "" },
+      { id: "67619", brand: "WISMETTAC", name: "CHOCOLATE MELTYBLEND CARAMEL MEIJI", nameKr: "", size: "12/ 5/ 1.86 OZ", category: "wis-food", avgQty: 0, price: 0, barcode: "4902777333700", minOrder: "1", image: "" },
+      { id: "67650", brand: "WISMETTAC", name: "WAFER BLUE LOCK STICKER BANDAI", nameKr: "", size: "", category: "wis-food", avgQty: 0, price: 0, barcode: "074410676506", minOrder: "1", image: "" },
+      { id: "93965Y", brand: "WISMETTAC", name: "NATTO ORGANIC MINI-3 SK", nameKr: "", size: "", category: "wis-food", avgQty: 0, price: 0, barcode: "074410939656", minOrder: "1", image: "" }
     ]
   },
   eden: {

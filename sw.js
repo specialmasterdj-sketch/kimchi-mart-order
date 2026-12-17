@@ -1,4 +1,4 @@
-const CACHE_NAME = 'km-order-v247';   // 🧩 장바구니는 바꾼 품목만 저장 — 옛 장바구니를 든 기기가 남의 주문을 덮어쓰지 못하게 (2026-12-17 마이애미)
+const CACHE_NAME = 'km-order-v248';   // 🧩 장바구니는 바꾼 품목만 저장 — 옛 장바구니를 든 기기가 남의 주문을 덮어쓰지 못하게 (2026-12-17 마이애미)
 // 이미지 전용 캐시. v2 = 이전 버전(v1)이 외부 Wismettac 이미지를 no-cors 로
 // 가로채 캐시했던 깨진 opaque/error 응답을 전부 폐기하기 위해 이름을 올림.
 const IMG_CACHE = 'km-order-img-v2';

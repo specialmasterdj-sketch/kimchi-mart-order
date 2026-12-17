@@ -2772,6 +2772,10 @@ function subscribeBranch(branchId, userKey){
         setTimeout(() => { try { window.cloudPushOrders(branchId, userKey, _keep, true); } catch(_){} }, 0);
         return;  // 로컬 주문 유지 — 화면·기기에서 안 지움
       }
+      // 🛟 바뀌기 전 장바구니 남기기 — 벤더별로 3개 이상 사라지거나 줄 때 (cart-delta.js)
+      try { const _loc = window.KM.state.orders || {};
+        for (const v in _loc){ const _bk = window.kmCartBackupPlan(branchId, v, _loc[v], next[v] || {});
+          if (_bk) set(ref(db, _bk.path), _bk.value).catch(e => console.warn('auto backup failed', e)); } } catch(_){}
       window.KM.state.orders = next;
       if (prev === incoming) return;
       // Remote actually differs. On browse page, avoid a full rebuild; just

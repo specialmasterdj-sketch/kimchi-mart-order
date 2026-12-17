@@ -41,6 +41,28 @@
       base: function(){ return copy(base); }
     };
   }
-  if (typeof window !== 'undefined'){ window.kmCartDelta = delta; window.kmCartDelta2 = delta2; window.kmCartCopy = copy; window.kmCartCopy2 = copy2; window.kmCartTracker = tracker; }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { delta: delta, delta2: delta2, copy: copy, copy2: copy2, tracker: tracker };
+  /* 🛟 안전망 — 다른 기기에서 온 내용으로 이 화면의 장바구니가 바뀔 때, 사라지거나 줄어드는 품목이
+   *    3개 이상이면 바뀌기 전 장바구니를 통째로 남겨 둔다 (orders/{지점}/_shared_history/{벤더}/{시각},
+   *    why='자동백업(바뀜)'). 몇 시간 주문한 것이 날아가도 되찾을 수 있게. 같은 장바구니는 5분에 한 번만. */
+  function lost(local, remote){
+    var n = 0, l = local || {}, r = remote || {};
+    for (var k in l){ if (+l[k] > 0 && !((+r[k] || 0) >= +l[k])) n++; }
+    return n;
+  }
+  var lastBk = {};
+  function backupDue(tag, now){ now = now || Date.now(); if (lastBk[tag] && now - lastBk[tag] < 5 * 60000) return false; lastBk[tag] = now; return true; }
+  function encKey(k){ return String(k).replace(/[.#$\[\]\/]|%(?![0-9A-Fa-f]{2})/g, function(ch){ return '%' + ch.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'); }); }
+  /** 남길 것이 있으면 {path, value} 를, 없으면 null 을 돌려준다. 쓰기는 부르는 쪽(파이어베이스를 든 쪽)이 한다. */
+  function backupPlan(branch, vendor, local, remote, alreadyEncoded, now){
+    var loc = copy(local);
+    if (!branch || !vendor || lost(loc, remote) < 3) return null;
+    if (!backupDue(branch + ':' + vendor, now)) return null;
+    var ts = now || Date.now(), cart = {}, units = 0, by = '';
+    for (var k in loc){ cart[alreadyEncoded ? k : encKey(k)] = loc[k]; units += loc[k]; }
+    try { by = (JSON.parse(localStorage.getItem('chat.me') || 'null') || {}).name || ''; } catch(e){}
+    return { path: 'orders/' + branch + '/_shared_history/' + vendor + '/' + ts,
+             value: { ts: ts, by: by || 'unknown', why: '자동백업(바뀜)', types: Object.keys(cart).length, units: units, cart: cart } };
+  }
+  if (typeof window !== 'undefined'){ window.kmCartLost = lost; window.kmCartBackupPlan = backupPlan; window.kmCartDelta = delta; window.kmCartDelta2 = delta2; window.kmCartCopy = copy; window.kmCartCopy2 = copy2; window.kmCartTracker = tracker; }
+  if (typeof module !== 'undefined' && module.exports) module.exports = { delta: delta, delta2: delta2, copy: copy, copy2: copy2, tracker: tracker, lost: lost, backupPlan: backupPlan };
 })();

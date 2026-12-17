@@ -1203,6 +1203,9 @@ function subscribe(){
     // second device should be writing to the same key.
     const remote = snap.val() || {};
     _cartTrk.reset(remote);
+    // 🛟 바뀌기 전 장바구니 남기기 — 3개 이상 사라지거나 줄 때 (cart-delta.js)
+    try { const _bk = window.kmCartBackupPlan(b, 'wang', (window.KM_W && window.KM_W.CART) || {}, remote);
+      if (_bk) set(ref(db, _bk.path), _bk.value).catch(e => console.warn('auto backup failed', e)); } catch(_){}
     applyingRemote = true;
     try { if (window.KM_W) window.KM_W.applyRemote(remote); }
     finally { applyingRemote = false; }

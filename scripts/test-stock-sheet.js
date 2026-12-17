@@ -9,4 +9,5 @@ ok(/window\.print\(\)/.test(sheet),'sheet has a print button');
 ok(/@media print\{[\s\S]*\.bar\{display:none\}/.test(sheet),'toolbar hidden on paper');
 ok(/var STOCK_SHEET_VENDORS = \{ link: 'link,eastern_wine', eastern_wine: 'link,eastern_wine' \}/.test(idx),'button only on Link / Eastern Wine');
 ok(/stock-sheet\.html\?v=/.test(idx),'index links to the sheet');
+ok(/data-l="en"/.test(sheet)&&/localStorage\.setItem\('kimchi_lang'/.test(sheet),'language switch KO/EN/ES');
 console.log(fail?'stock-sheet FAILED '+fail:'stock-sheet OK'); process.exit(fail?1:0);

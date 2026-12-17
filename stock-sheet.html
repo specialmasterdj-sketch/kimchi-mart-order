@@ -20,6 +20,9 @@ body{font-family:-apple-system,"Segoe UI","Malgun Gothic","Apple SD Gothic Neo",
 .bar label{font-size:13px;font-weight:700;display:flex;align-items:center;gap:5px;background:rgba(255,255,255,.14);padding:7px 10px;border-radius:9px;cursor:pointer}
 .bar label input{width:17px;height:17px}
 .bar .sp{flex:1}
+.bar .lg{display:flex;background:rgba(255,255,255,.16);border-radius:9px;padding:3px;gap:2px}
+.bar .lg button{background:transparent;color:#fff;padding:6px 10px;font-size:13px;border-radius:7px}
+.bar .lg button.on{background:#fff;color:#1a5c3a}
 .paper{background:#fff;max-width:205mm;margin:12px auto;padding:9mm 8mm;box-shadow:0 2px 14px rgba(0,0,0,.12)}
 .top{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;flex-wrap:wrap;border-bottom:2.5px solid #1a5c3a;padding-bottom:5px;margin-bottom:6px}
 .top h1{font-size:16pt;margin:0;color:#1a5c3a}.top h1 small{font-size:.6em;color:#444}
@@ -54,6 +57,8 @@ table.q{width:100%;border-collapse:collapse;margin-top:2px}
   <b id="ttl">🧾 재고파악판</b>
   <span id="pick"></span>
   <span class="sp"></span>
+  <!-- 🌐 2026-12-17 "혹시 언어 전환도 해주면 배리굿" — 주문앱과 같은 KO/EN/ES. 고르면 종이 내용이 그 언어로 다시 그려진다 -->
+  <span class="lg" id="lg"><button data-l="ko">KO</button><button data-l="en">EN</button><button data-l="es">ES</button></span>
   <button class="p" onclick="window.print()" id="btnPrint">🖨 인쇄</button>
 </div>
 <div class="paper" id="paper"></div>
@@ -64,7 +69,7 @@ table.q{width:100%;border-collapse:collapse;margin-top:2px}
 (function(){
   'use strict';
   var esc = function(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); };
-  var LANG = (function(){ try { return localStorage.getItem('kimchi_lang') || localStorage.getItem('km_lang') || 'ko'; } catch(e){ return 'ko'; } })();
+  var LANG = (function(){ try { var l = localStorage.getItem('kimchi_lang') || 'ko'; return /^(ko|en|es)$/.test(l) ? l : 'ko'; } catch(e){ return 'ko'; } })();
   var L = function(ko, en, es){ return LANG === 'en' ? en : LANG === 'es' ? es : ko; };
   var BR = { MIAMI:'마이애미', PEMBROKE_PINES:'펨브로크 파인즈', HOLLYWOOD:'할리우드', CORAL_SPRINGS:'코럴 스프링스', LASOLAS:'라스올라스', LAS_OLAS:'라스올라스', WEST_PALM:'웨스트 팜' };
   var BR_EN = { MIAMI:'Miami', PEMBROKE_PINES:'Pembroke Pines', HOLLYWOOD:'Hollywood', CORAL_SPRINGS:'Coral Springs', LASOLAS:'Las Olas', LAS_OLAS:'Las Olas', WEST_PALM:'West Palm' };
@@ -81,9 +86,11 @@ table.q{width:100%;border-collapse:collapse;margin-top:2px}
   function card(vk, p){
     var bc = barcodeOf(vk, p);
     return '<div class="c"><div class="im">' + (p.image ? '<img src="' + esc(p.image) + '" loading="eager" onerror="this.style.visibility=\'hidden\'">' : '') + '</div>' +
-      '<div class="kr">' + esc(p.nameKr || p.name || '') + '</div><div class="en">' + esc(p.nameKr ? (p.name || '') : '') + '</div>' +
+      (LANG === 'ko'
+        ? '<div class="kr">' + esc(p.nameKr || p.name || '') + '</div><div class="en">' + esc(p.nameKr ? (p.name || '') : '') + '</div>'
+        : '<div class="kr">' + esc(p.name || p.nameKr || '') + '</div><div class="en">' + esc(p.name ? (p.nameKr || '') : '') + '</div>') +
       '<div class="mt">#' + esc(p.vcode || p.id) + (p.size ? ' · ' + esc(p.size) : '') + '</div><div class="bc">' + esc(bc) + '</div>' +
-      '<table class="q"><tr><th>' + L('매장','Shelf','Estante') + '<br><i>' + L('Shelf','','') + '</i></th><th>' + L('창고','Back','Bodega') + '<br><i>' + L('Back','','') + '</i></th><th>' + L('주문','Order','Pedido') + '<br><i>' + L('Order','','') + '</i></th></tr><tr><td></td><td></td><td></td></tr></table></div>';
+      '<table class="q"><tr><th>' + L('매장','Shelf','Estante') + '<br><i>' + L('Shelf','매장','Shelf') + '</i></th><th>' + L('창고','Back','Bodega') + '<br><i>' + L('Back','창고','Back') + '</i></th><th>' + L('주문','Order','Pedido') + '<br><i>' + L('Order','주문','Order') + '</i></th></tr><tr><td></td><td></td><td></td></tr></table></div>';
   }
   function draw(){
     var use = ALL.filter(function(k){ return ON[k]; }), body = '', total = 0;
@@ -96,8 +103,9 @@ table.q{width:100%;border-collapse:collapse;margin-top:2px}
         var ps = (v.products || []).filter(function(p){ return c.id === '__rest' ? !seen[p.category] : p.category === c.id; });
         if (!ps.length) return;
         total += ps.length;
+        var cA = LANG === 'ko' ? (c.nameKr || c.name || '') : (c.name || c.nameKr || ''), cB = LANG === 'ko' ? (c.nameKr ? (c.name || '') : '') : (c.name ? (c.nameKr || '') : '');
         body += '<section class="' + (first && vi > 0 ? 'vb' : '') + '"><h2><span class="vn">' + esc(v.name || vk) + ' <small>' + esc(v.nameKr || '') + '</small></span>' +
-          '<span class="cn">' + esc(c.nameKr || c.name || '') + (c.nameKr && c.name ? ' · ' + esc(c.name) : '') + ' <small>(' + ps.length + ')</small></span></h2>' +
+          '<span class="cn">' + esc(cA) + (cB ? ' · ' + esc(cB) : '') + ' <small>(' + ps.length + ')</small></span></h2>' +
           '<div class="g">' + ps.map(function(p){ return card(vk, p); }).join('') + '</div></section>';
         first = false;
       });
@@ -119,8 +127,18 @@ table.q{width:100%;border-collapse:collapse;margin-top:2px}
     pick.innerHTML = ALL.map(function(k){ return '<label><input type="checkbox" checked data-v="' + esc(k) + '"> ' + esc(VENDORS[k].name || k) + '</label>'; }).join(' ');
     pick.addEventListener('change', function(e){ var k = e.target && e.target.getAttribute('data-v'); if (k){ ON[k] = e.target.checked; draw(); } });
   }
-  document.getElementById('ttl').textContent = '🧾 ' + L('재고파악판','Stock sheet','Hoja de inventario');
-  document.getElementById('btnPrint').textContent = '🖨 ' + L('인쇄','Print','Imprimir');
+  function chrome(){
+    document.getElementById('ttl').textContent = '🧾 ' + L('재고파악판','Stock sheet','Hoja de inventario');
+    document.getElementById('btnPrint').textContent = '🖨 ' + L('인쇄','Print','Imprimir');
+    document.documentElement.lang = LANG;
+    [].forEach.call(document.querySelectorAll('#lg button'), function(b){ b.classList.toggle('on', b.getAttribute('data-l') === LANG); });
+  }
+  chrome();
+  document.getElementById('lg').addEventListener('click', function(e){
+    var l = e.target && e.target.getAttribute && e.target.getAttribute('data-l'); if (!l || l === LANG) return;
+    LANG = l; try { localStorage.setItem('kimchi_lang', l); } catch(_){}   // 주문앱과 같은 설정을 쓴다
+    chrome(); draw();
+  });
   document.getElementById('back').href = './index.html' + (ALL[0] ? '?vendor=' + encodeURIComponent(q.get('from') || ALL[0]) : '');
   if (!ALL.length){ document.getElementById('paper').innerHTML = '<div class="empty">벤더를 찾을 수 없습니다 · Vendor not found</div>'; return; }
   draw();

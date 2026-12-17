@@ -1,4 +1,4 @@
-const CACHE_NAME = 'km-order-v245';   // Wismettac 12/15 인보이스 신규 9품목 + 바코드 10건 (2026-12-16)
+const CACHE_NAME = 'km-order-v246';   // Wismettac 12/15 인보이스 신규 9품목 + 바코드 10건 (2026-12-16)
 // 이미지 전용 캐시. v2 = 이전 버전(v1)이 외부 Wismettac 이미지를 no-cors 로
 // 가로채 캐시했던 깨진 opaque/error 응답을 전부 폐기하기 위해 이름을 올림.
 const IMG_CACHE = 'km-order-img-v2';

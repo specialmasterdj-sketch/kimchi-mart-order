@@ -17,6 +17,7 @@
 <script>window.KM_PC_ONLY = 1;</script><script src="recommend.js?v=20261206c"></script>
 <!-- 🏬 헐리우드 경유 품목 (2026-09-19) — 지정된 품목은 지점이 벤더에 직접 못 담고 헐리우드에 요청 -->
 <script src="home-branch.js?v=20261215c"></script>
+<script src="cart-delta.js?v=20261217a"></script>
 <script src="hub.js?v=20261207b"></script>
 <script src="recv.js?v=8"></script>
 <script src="order-log.js?v=1"></script>
@@ -2623,6 +2624,8 @@ let unsubscribeHistory = null;
 //   👉 클라우드 내용을 한 번이라도 받기 전에는 **지우는 저장(set)을 하지 않는다**.
 let gotSnapshot = false;     // 이 지점 장바구니를 클라우드에서 한 번이라도 받았나
 let lastRemoteCart = {};     // 마지막으로 받은 클라우드 장바구니 (사라지는 벤더 가려내기용)
+let syncBase = null;         // 🧩 이 기기가 마지막으로 맞춰 본 장바구니 {벤더:{인코딩된 품번:수량}} — 저장할 때 달라진 품목만 올린다
+function encOrders(orders){ const o = {}; for (const v in (orders || {})){ const x = {}; for (const id in (orders[v] || {})){ const q = +orders[v][id]; if (q > 0) x[fbEncKey(id)] = q; } if (Object.keys(x).length) o[v] = x; } return o; }
 
 function fbUserKey(){
   try {
@@ -2685,7 +2688,7 @@ function fbDecKey(k){
   return String(k).replace(/%([0-9A-Fa-f]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
 }
 
-window.cloudPushOrders = function(branchId, userKey, orders){
+window.cloudPushOrders = function(branchId, userKey, orders, forceAll){
   if (!branchId || !userKey || applyingRemote) return;
   const clean = {};
   for (const v in orders){
@@ -2698,24 +2701,31 @@ window.cloudPushOrders = function(branchId, userKey, orders){
     if (typeof showToast === 'function') showToast('⚠️ 클라우드 저장 실패 — 로그인/승인 확인 (주문은 이 기기에 저장됨)');
   };
 
-  // 아직 클라우드 내용을 못 받았다 — 남의 벤더 칸을 지울 수 있으니 **얹기만** 한다.
-  // update 는 내가 가진 벤더만 갈아 끼우고 나머지는 건드리지 않는다.
-  if (!gotSnapshot){
-    console.warn('[cart] 클라우드 내용을 아직 못 받음 — 지우지 않는 저장(update)으로 올립니다');
+  // 🧩 2026-12-17 마이애미 "오더한 것이 저장이 안 되고 지난번 것으로 바뀌어 나온다"
+  //   예전엔 수량 하나만 바꿔도 이 기기의 장바구니 **전체**를 덮어썼다(set). 옛 내용을 든 기기(며칠 만에
+  //   연 폰·잠자다 깬 창)에서 + 한 번 누르면 남이 방금 넣은 주문이 사라지고 지난번 것이 되돌아왔다.
+  //   → 마지막으로 맞춰 본 장바구니(syncBase)와 달라진 품목만 올린다(update). 손 안 댄 품목은 안 건드린다.
+  const base = (forceAll || !syncBase) ? null : syncBase;
+  if (!base){
+    // 견줄 기준이 없다(되올리기 · 아주 드문 첫 저장) — 지우지 않고 얹기만 한다.
+    syncBase = window.kmCartCopy2(clean);
     if (Object.keys(clean).length) update(ref(db, branchPath(branchId, userKey)), clean).catch(fail);
     return;
   }
+  const patch = window.kmCartDelta2(base, clean);
+  syncBase = window.kmCartCopy2(clean);
+  if (!Object.keys(patch).length) return;
 
   // 통째로 사라지는 벤더가 있으면 먼저 지난 기록에 남긴다 — 되살릴 수 있게.
   // (비우기 단추로 지운 경우엔 기록이 두 번 남는데, 잃는 것보다 낫다.)
   for (const v in lastRemoteCart){
     const had = lastRemoteCart[v] || {};
-    if (Object.keys(had).length && !clean[v]){
+    if (Object.keys(had).length && !clean[v] && base[v]){
       try { window.kmLogOrder(branchId, v, had, '자동백업(사라짐)'); } catch(_){}
       console.warn('[cart] ' + v + ' 칸이 통째로 사라집니다 — 지난 기록에 백업했습니다');
     }
   }
-  set(ref(db, branchPath(branchId, userKey)), clean).catch(fail);
+  update(ref(db, branchPath(branchId, userKey)), patch).catch(fail);
 };
 
 function subscribeBranch(branchId, userKey){
@@ -2724,6 +2734,7 @@ function subscribeBranch(branchId, userKey){
   currentSubBranch = branchId;
   currentSubUser = userKey;
   gotSnapshot = false; lastRemoteCart = {};   // 지점이 바뀌면 다시 받기 전까진 지우는 저장 금지
+  try { syncBase = window.KM ? encOrders(window.KM.state.orders) : null; } catch(_){ syncBase = null; }   // 🧩 지금 화면의 장바구니부터 견준다
   if (!branchId || !userKey) return;
 
   // Orders (per branch × per user)
@@ -2738,6 +2749,7 @@ function subscribeBranch(branchId, userKey){
       for (const v in remote){ next[v] = Object.fromEntries(Object.entries(remote[v] || {}).map(([id, q]) => [fbDecKey(id), q])); }
       // 여기까지 왔으면 클라우드 내용을 받은 것이다 — 이제부터 지우는 저장을 허용한다.
       gotSnapshot = true;
+      syncBase = encOrders(next);   // 🧩 방금 받은 클라우드 내용이 새 기준
       lastRemoteCart = {};
       for (const v in next){ if (Object.keys(next[v]||{}).length) lastRemoteCart[v] = next[v]; }
       if (!window.KM) return;
@@ -2757,7 +2769,7 @@ function subscribeBranch(branchId, userKey){
         //    상태가 되고, 다음 동기화 때 그 기기에서도 조용히 사라진다.
         //    → finally 로 applyingRemote 가 풀린 뒤에 올리도록 한 박자 미룬다.
         const _keep = window.KM.state.orders;
-        setTimeout(() => { try { window.cloudPushOrders(branchId, userKey, _keep); } catch(_){} }, 0);
+        setTimeout(() => { try { window.cloudPushOrders(branchId, userKey, _keep, true); } catch(_){} }, 0);
         return;  // 로컬 주문 유지 — 화면·기기에서 안 지움
       }
       window.KM.state.orders = next;

@@ -260,6 +260,7 @@
 <script>window.KM_PC_ONLY = 1;</script><script src="recommend.js?v=20261206c"></script>
 <!-- 🏬 헐리우드 경유 품목 (2026-09-19) -->
 <script src="home-branch.js?v=20261215c"></script>
+<script src="cart-delta.js?v=20261217a"></script>
 <script src="hub.js?v=20261207b"></script>
 <!-- 🔁 입고·매입가·주문·판매 띠 + 주문 기록 (2026-10-08) — 리브·오더센터와 같은 모듈 -->
 <script src="recv.js?v=7"></script>
@@ -1163,6 +1164,8 @@ if (window.kmImg){
 
 let applyingRemote = false;
 let unsub = null;
+// 🧩 이 기기가 마지막으로 맞춰 본 장바구니 — 저장할 때 이것과 달라진 품목만 올린다
+const _cartTrk = window.kmCartTracker((window.KM_W && window.KM_W.CART) || {});
 function getBranch(){ try { return localStorage.getItem('km_branch') || ''; } catch(e){ return ''; } }
 function getUser(){
   try {
@@ -1182,11 +1185,15 @@ window.cloudPushCart = function(cart){
   if (!b || !u) return;
   const clean = {};
   for (const k in cart){ if (cart[k] > 0) clean[k] = cart[k]; }
-  set(ref(db, path(b, u)), clean).catch(e => console.warn('cart push failed', e));
+  // 🧩 2026-12-17 바꾼 품목만 올린다 — 통째로 덮어쓰면 옛 장바구니를 든 기기가 남의 주문을 지운다 (cart-delta.js)
+  const patch = _cartTrk.patch(clean);
+  if (!Object.keys(patch).length) return;
+  update(ref(db, path(b, u)), patch).catch(e => console.warn('cart push failed', e));
 };
 
 function subscribe(){
   if (unsub){ try { unsub(); } catch(e){} unsub = null; }
+  _cartTrk.reset((window.KM_W && window.KM_W.CART) || {});   // 지점이 바뀌면 지금 화면의 장바구니부터 다시 견준다
   const b = getBranch(), u = getUser();
   if (!b || !u) return;
   console.info('[Firebase] Hanmi subscribing to ' + path(b, u));
@@ -1195,6 +1202,7 @@ function subscribe(){
     // just mirror the remote authoritatively. No merge needed because no
     // second device should be writing to the same key.
     const remote = snap.val() || {};
+    _cartTrk.reset(remote);
     applyingRemote = true;
     try { if (window.KM_W) window.KM_W.applyRemote(remote); }
     finally { applyingRemote = false; }

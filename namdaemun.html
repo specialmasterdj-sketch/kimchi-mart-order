@@ -460,6 +460,7 @@
 <script src="product-images.js?v=20261215c"></script>
 <!-- 🏬 헐리우드 경유 품목 (2026-09-19) -->
 <script src="home-branch.js?v=20261215c"></script>
+<script src="cart-delta.js?v=20261217a"></script>
 <script src="hub.js?v=20261207b"></script>
 <script>
 /* URL ?branch=<ID> override — set by vendor-order-center.html so this app
@@ -1910,7 +1911,7 @@ if (!state.branchId) {
      all staff devices, same as hanmi/wismettac/rheebros. -->
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
-import { getDatabase, ref, set, get, onValue, remove } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js';
+import { getDatabase, ref, set, update, get, onValue, remove } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js';
 import { getStorage, ref as sRef, uploadBytes, getDownloadURL } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-storage.js';
 import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 
@@ -1996,6 +1997,10 @@ async function ndmSeedGold2026_11_18(fb){
 //   키에 . # $ [ ] / 가 들어갈 수 있어(영문 상품명) %XX 로 인코딩해 저장한다.
 (function(){
   var unsubCart = null, applyingRemote = false, pushTimer = null, lastCleared = 0;
+  // 🧩 2026-12-17 이 기기가 마지막으로 맞춰 본 장바구니(인코딩된 열쇠) — 저장할 때 달라진 품목만 올린다 (cart-delta.js)
+  var cartTrk = window.kmCartTracker({});
+  function encCart(q){ var o = {}; Object.keys(q || {}).forEach(function(k){ var v = +q[k] || 0; if (v > 0) o[encK(k)] = v; }); return o; }
+  try { cartTrk.reset(encCart(state.qty)); } catch(e){}
   function encK(k){ return String(k).replace(/[.#$\[\]\/]|%(?![0-9A-Fa-f]{2})/g,
     function(ch){ return '%' + ch.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'); }); }
   function decK(k){ try { return decodeURIComponent(k); } catch(e){ return k; } }
@@ -2017,7 +2022,9 @@ async function ndmSeedGold2026_11_18(fb){
     setMyTs(b, now);
     clearTimeout(pushTimer);
     pushTimer = setTimeout(function(){                // 연타(+ 버튼)는 모아서 한 번만
-      set(ref(db, cartPath(b)), clean).catch(function(e){ console.warn('[ndm-cart] push', e && e.message); });
+      var patch = cartTrk.patch(clean);
+      if (!Object.keys(patch).length) return;
+      update(ref(db, cartPath(b)), patch).catch(function(e){ console.warn('[ndm-cart] push', e && e.message); });
       set(ref(db, metaPath(b) + '/at'), now).catch(function(){});
     }, 400);
   };
@@ -2030,6 +2037,7 @@ async function ndmSeedGold2026_11_18(fb){
     lastCleared = now;                                // 내가 방금 비웠으니 내 것도 최신
     // ⚠️ 한 번의 쓰기로 비워야 한다. '수량 지우기' 와 '비운 시각 남기기' 를 따로 하면
     //    그 사이에 다른 기기가 '클라우드가 비었네' 하고 옛 카트를 도로 올린다.
+    cartTrk.reset({});
     set(ref(db, cartRoot(b)), { _meta: { clearedAt: now, at: now } })
       .catch(function(e){ console.warn('[ndm-cart] clear', e && e.message); });
   };
@@ -2070,12 +2078,14 @@ async function ndmSeedGold2026_11_18(fb){
 
   function subscribeCart(){
     if (unsubCart){ try { unsubCart(); } catch(e){} unsubCart = null; }
+    try { cartTrk.reset(encCart(state.qty)); } catch(e){}
     var b = branchNow(); if (!b) return;
     // _shared 와 _meta 를 같이 보려고 한 단계 위를 구독한다
     unsubCart = onValue(ref(db, cartRoot(b)), function(snap){
       var v = snap.val() || {};
       var cleared = (v._meta && +v._meta.clearedAt) || 0;
       if (cleared > lastCleared) lastCleared = cleared;
+      cartTrk.reset(v._shared || {});
       applyRemote(v._shared || {}, lastCleared);
     }, function(err){ console.warn('[ndm-cart] read', err && err.message); });
   }

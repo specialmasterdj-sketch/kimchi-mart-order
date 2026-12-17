@@ -6,6 +6,7 @@
 <title>김치마트 주문 - CJ</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="home-branch.js?v=20261215c"></script>
+<script src="cart-delta.js?v=20261217a"></script>
 <script src="vela_stock.js"></script>
 <style>
   :root{
@@ -830,7 +831,7 @@ $('pd-modal').addEventListener('click', (e) => { if (e.target.id === 'pd-modal')
 <!-- Real-time cart sync per branch (mirrors the main order app) -->
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
-import { getDatabase, ref, set, onValue } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js';
+import { getDatabase, ref, set, update, onValue } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js';
 import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 
 const firebaseConfig = {
@@ -854,6 +855,7 @@ onAuthStateChanged(auth, (user) => {
 
 let applyingRemote = false;
 let unsub = null;
+const _cartTrk = window.kmCartTracker((window.KM_W && window.KM_W.CART) || {});   // 🧩 마지막으로 맞춰 본 장바구니
 function getBranch(){ try { return localStorage.getItem('km_branch') || ''; } catch(e){ return ''; } }
 function path(b){ return 'carts/cj/' + b; }
 
@@ -862,7 +864,10 @@ window.cloudPushCart = function(cart){
   const b = getBranch(); if (!b) return;
   const clean = {};
   for (const k in cart){ if (cart[k] > 0) clean[k] = cart[k]; }
-  set(ref(db, path(b)), clean).catch(e => console.warn('cart push failed', e));
+  // 🧩 2026-12-17 바꾼 품목만 올린다 (cart-delta.js)
+  const patch = _cartTrk.patch(clean);
+  if (!Object.keys(patch).length) return;
+  update(ref(db, path(b)), patch).catch(e => console.warn('cart push failed', e));
 };
 
 let firstSync = true;
@@ -873,6 +878,7 @@ function subscribe(){
   console.info('[Firebase] CJ subscribing to carts/cj/' + b);
   unsub = onValue(ref(db, path(b)), (snap) => {
     const remote = snap.val() || {};
+    _cartTrk.reset(remote);
     if (firstSync){
       firstSync = false;
       // Protect against data loss on first sync: merge remote + local
@@ -893,6 +899,7 @@ function subscribe(){
       // Push merged back so cloud reflects the union.
       if (JSON.stringify(merged) !== JSON.stringify(remote)){
         set(ref(db, path(b)), merged).catch(e => console.warn('merged push failed', e));
+        _cartTrk.reset(merged);
       }
       console.info('[Firebase] first sync merged', Object.keys(merged).length, 'items');
       return;

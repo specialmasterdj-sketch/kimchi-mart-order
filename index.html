@@ -1407,6 +1407,8 @@ function renderHome(app) {
 // Recommended-products filter — same chip as the dedicated vendor pages
 // (hanmi/wismettac/rheebros) so every Order Center app behaves the same.
 let REC_FILTER_ON = false;
+// 🧾 재고파악판을 뽑을 수 있는 벤더 → 함께 뽑을 벤더 묶음 (한국 술 두 곳은 같이)
+var STOCK_SHEET_VENDORS = { link: 'link,eastern_wine', eastern_wine: 'link,eastern_wine' };
 window.addEventListener('km-rec-filter', (e) => {
   if (e?.detail?.id === 'rec-filter-generic'){ REC_FILTER_ON = !!e.detail.on; render(); }
 });
@@ -1697,7 +1699,9 @@ function renderBrowse(app) {
       '<div class="main-content">' +
         '<div class="cat-tabs">' + tabs + '</div>' +
         '<div class="search-bar"><input type="search" id="search-input-box" placeholder="' + t('search_placeholder') + '" oninput="onSearchInput(this.value, event)" oncompositionend="onSearchInput(this.value)" value="' + state.search + '"></div>' +
-        (window.kmRecs ? '<div style="display:flex;justify-content:flex-end;padding:6px 16px 4px;background:var(--white)">' +
+        // 🧾 2026-12-17 재고파악판 — 한국 술(Link · Eastern Wine) 화면에서 사진 있는 재고파악판을 바로 뽑는다 (stock-sheet.html)
+        (window.kmRecs ? '<div style="display:flex;justify-content:' + ((STOCK_SHEET_VENDORS||{})[state.vendor] ? 'space-between' : 'flex-end') + ';align-items:center;gap:8px;padding:6px 16px 4px;background:var(--white)">' +
+          ((STOCK_SHEET_VENDORS||{})[state.vendor] ? '<a href="stock-sheet.html?v=' + STOCK_SHEET_VENDORS[state.vendor] + '&from=' + encodeURIComponent(state.vendor) + '" style="display:inline-flex;align-items:center;gap:5px;border:1.5px solid #1a5c3a;color:#1a5c3a;background:#f0fdf4;border-radius:999px;padding:6px 13px;font-size:13px;font-weight:800;text-decoration:none;white-space:nowrap">🧾 ' + (currentLang === 'en' ? 'Stock sheet (print)' : currentLang === 'es' ? 'Hoja de inventario' : '재고파악판 인쇄') + '</a>' : '') +
           window.kmRecs.filterChipHTML('rec-filter-generic', window.kmRecs.filterLabel(currentLang), REC_FILTER_ON) + '</div>' : '') +
         '<div class="product-grid">' + tiles + '</div>' +
       '</div>' +

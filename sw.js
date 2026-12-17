@@ -1,4 +1,4 @@
-const CACHE_NAME = 'km-order-v249';   // 🖼 위스메텍 사진 448개 되살림 (12/8 정리 때 빠진 카탈로그 사진 — 주소 전부 살아 있음) · 잘못 붙은 한미 사진 6개 비움
+const CACHE_NAME = 'km-order-v250';   // 🧾 재고파악판 인쇄 (stock-sheet.html) — Link · Eastern Wine 화면에 단추
 // 이미지 전용 캐시. v2 = 이전 버전(v1)이 외부 Wismettac 이미지를 no-cors 로
 // 가로채 캐시했던 깨진 opaque/error 응답을 전부 폐기하기 위해 이름을 올림.
 const IMG_CACHE = 'km-order-img-v2';

@@ -145,12 +145,12 @@
     if (!T5.map) {
       T5.map = {};
       /* 📷 2026-12-18 사장님 "매장에 없음 목록이 사진이 없잖아 사진 넣어야지" — 벤더::품번 → 사진 주소 (오더 카드와 같은 카탈로그 사진) */
-      fetch('top1000-img.json?v=20261218a').then(r => r.ok ? r.json() : null)
+      fetch('top1000-img.json?v=20261218b').then(r => r.ok ? r.json() : null)
         .then(j => { if (j) { T5.img = j; if (document.getElementById('km-t5-sheet')) t5Open(); } }).catch(() => {});
-      fetch('top1000-map.json?v=20261206b').then(r => r.ok ? r.json() : null)
+      fetch('top1000-map.json?v=20261218b').then(r => r.ok ? r.json() : null)
         .then(j => {
           if (!j || !j.vendors) return;
-          T5.map = j.vendors;
+          T5.map = j.vendors; T5.mapj = j;
           T5.names = j.names || {};
           T5.codes = j.codes || {};
           T5.alias = j.alias || {};
@@ -173,41 +173,23 @@
     T5.unsubs = []; T5.out = new Set();
     if (!store) { notify(); return; }
     const { ref, onValue } = state.fbOps;
-    let ordered = {}, counts = {}, sales = null;
-    const FRESH = 14 * 86400000;
+    let ordered = {}, counts = {}, sales = null, adds = {}, hide = {}, route = {}, alc = null, info = null, infoAsked = false;
+    T5.ordered = null;
     fetch('https://specialmasterdj-sketch.github.io/kfood-guide/top1000/' + store + '.json?d=' + t5Day(0))
-      .then(r => r.ok ? r.json() : null).then(j => { if (j && j.items) { sales = { days: +j.days || 90, q: {} }; T5.rank = {}; T5.store = store; j.items.forEach(it => { sales.q[it.code] = +it.qty || 0; T5.rank[it.code] = +it.rank || 0; }); recompute(); } })
+      .then(r => r.ok ? r.json() : null).then(j => { if (j && j.items) { sales = { days: +j.days || 90, q: {} }; T5.rank = {}; T5.store = store; j.items.forEach(it => { sales.q[it.code] = +it.qty || 0; T5.rank[it.code] = +it.rank || 0; }); sales.list = j; recompute(); } })
       .catch(() => {});
+    fetch('https://specialmasterdj-sketch.github.io/kfood-guide/top1000/alcohol.json?v=20261215')
+      .then(r => r.ok ? r.json() : null).then(j => { alc = j; recompute(); }).catch(() => {});
     const recompute = () => {
-      const marks = new Map();   // itemId → 표시 시각
-      // 🏆 2026-12-18 사장님 "Top 500 은 없는 거야 — Must-Stock Items 페이지로 통일": 그 화면의 마지막 표시(7일)를 그대로 쓴다
-      //   ❌ 없음 → 🔴 · 🛒 오더 진행 중 → 🟡 (7일 넘으면 🟠) · ✅ 있음 → 빠짐 · 표시가 없으면 재고 개수(14일 안, 안전재고 절반 미만)
-      //   kfood-guide/vendor-order-center.html 과 같은 규칙
-      const ordMk = {}, now0 = Date.now(), DAY = 86400000;
-      for (const [iid, byBr] of Object.entries(T5.codes || {})) {
-        const code = byBr[store]; if (!code) continue;
-        const c = counts[code]; if (!c) continue;
-        const kt = +c.kts || 0, age = now0 - kt;
-        if (c.k === 'ord' && age < 14 * DAY) { marks.set(iid, kt); ordMk[iid] = kt; continue; }
-        if (c.k === 'none' && age < 7 * DAY) { marks.set(iid, kt); continue; }
-        if (c.k === 'have' && age < 7 * DAY && kt >= (+c.ts || 0)) continue;
-        if (!sales || typeof c.qty !== 'number' || now0 - (+c.ts || 0) > FRESH) continue;
-        const min = Math.max(Math.round((sales.q[code] || 0) / sales.days * 3), 2);
-        if (c.qty < min / 2) marks.set(iid, +c.ts || now0);
-      }
-      // ⏳ 2026-10-25 사장님: "오더했다면 며칠간 기다림의 시간이 필요" → 기본 1주일.
-      //     주문 0~7일 전  → 🟡 입고 대기 (깜빡이지 않음, 다시 담으면 중복 경고)
-      //     주문 7~14일 전 → 🟠 입고 지연 (깜빡임 — 다시 시키기 전에 벤더 확인)
-      //     주문 없음·14일 넘음 → 🔴 없음 · 오더!
-      //   다시 세서 안전재고 이상이 되면 marks 에서 빠지므로 모든 표시가 사라진다.
-      const now = Date.now(), out = new Set(), st = new Map();
-      for (const [id] of marks) {
-        let last = ordMk[id] ? { ts: ordMk[id], q: 0 } : null;
-        for (const k of ((T5.rev && T5.rev[id]) || [])) { const o = ordered[k]; if (o && +o.ts && (!last || +o.ts > +last.ts)) last = o; }
-        const age = last ? now - (+last.ts) : Infinity;
-        const s = age < T5_WAIT ? 'wait' : age < T5_WAIT * 2 ? 'late' : 'out';
-        st.set(id, { s, ts: last ? +last.ts : 0, q: last ? last.q : 0 });
-        if (s !== 'wait') out.add(id);
+      /* 🏆 2026-12-18 사장님 "1단계 시작" — 계산은 must-link.js 한 곳에서 (지점 현황판 vendor-order-center.html 과 같은 코드).
+           벤더 품번이 연결되지 않은 ❌ 도 POS 거래처별로 빠짐없이 나온다. ⏳ 오더 뒤 1주일 🟡, 2주까지 🟠, 그 뒤 🔴. */
+      if (!window.kmMustLink || !T5.map || !T5.codes) return;
+      const d = T5.d = { map: T5.mapj, store, counts, ordered, adds, hide, alc, info, route, list: sales && sales.list };
+      const res = T5.res = window.kmMustLink.compute(d), st = res.st, out = new Set();
+      st.forEach((x, id) => { if (x.s !== 'wait') out.add(id); });
+      if (!infoAsked && res.rows.some(x => x.nolink)) {   // 거래처·사진은 연결 안 된 품목이 있을 때만 받는다
+        infoAsked = true;
+        fetch('must-info.json?v=20261218b').then(r => r.ok ? r.json() : null).then(j => { info = j; recompute(); if (document.getElementById('km-t5-sheet')) t5Open(); }).catch(() => {});
       }
       T5.out = out; T5.st = st; notify(); t5Panel();
     };
@@ -219,9 +201,13 @@
     } catch(e){}
     try {
       const u = onValue(ref(state.db, 'expiry/' + state.branch + '/ordRecent'),
-        snap => { ordered = (snap && snap.val && snap.val()) || {}; recompute(); }, () => {});
+        snap => { ordered = T5.ordered = (snap && snap.val && snap.val()) || {}; recompute(); }, () => {});
       if (typeof u === 'function') T5.unsubs.push(u);
     } catch(e){}
+    // 사장님이 보낸 상품 · 이 지점에서 뺀 상품 · 오더처 메모
+    [['inventory/top1000Add/' + store, v => { adds = v; }], ['inventory/top1000Hide/' + store, v => { hide = v; }], ['inventory/top1000Route', v => { route = v; }]].forEach(([p, f]) => {
+      try { const u = onValue(ref(state.db, p), snap => { f((snap && snap.val && snap.val()) || {}); recompute(); }, () => {}); if (typeof u === 'function') T5.unsubs.push(u); } catch(e){}
+    });
     // 자정이 지나면 날짜를 바꿔 다시 받는다 (화면을 켜 둔 채 다음 날이 돼도 백지부터)
     if (!T5.timer) T5.timer = setInterval(() => { if (T5.key && T5.key.split('|')[1] !== t5Day(0)) t5Start(); }, 60000);
   }
@@ -230,17 +216,36 @@
      「🔴 Top 500 없음 N」 버튼을 띄운다. 누르면 벤더별 목록, 품목을 누르면
      그 벤더 화면으로 가서 품번으로 검색해 그 상품 하나만 보여 준다(?t5q=품번). */
   const T5_PAGE = { rhee_full:'rheebros.html', wismettac:'wismettac.html', wang:'hanmi.html', namdaemun:'namdaemun.html' };
-  const T5_VNAME = { rhee_full:'Rhee Bros (리브)', wismettac:'Wismettac', wang:'Wang·Hanmi (왕·한미)', jfc:'JFC', eastland:'Eastland (이스트랜드)',
+  const T5_VNAME = { rhee_full:'Rhee Bros (리브)', wismettac:'Wismettac', wang:'Wang·Hanmi (왕·한미)', namdaemun:'Namdaemun (남대문)', gold_coast:'Gold Coast', kc_trading:'KC Trading', weichuan:'Wei Chuan', jfc:'JFC', eastland:'Eastland (이스트랜드)',
     seoul_trading:'Seoul Trading (서울)', well_luck:'Well Luck (웰럭)', walong:'Walong (왈롱)', ocm:'OCM', eastern_wine:'Eastern Wine', faf:'FAF',
     aaf:'AAF', pocas:'Pocas', two_bros_food:'Two Bros', haitai:'Haitai (해태)', link:'Link', freshpoint:'FreshPoint' };
   function t5List(){
-    const out = [];
-    if (!T5.map) return out;
-    for (const [v, m] of Object.entries(T5.map)) for (const [pid, item] of Object.entries(m)) {
-      const x = T5.st && T5.st.get(item);
-      if (x) out.push({ v, pid, item, s: x.s, ts: x.ts, q: x.q, nm: (T5.names && T5.names[item]) || ['', ''] });
-    }
-    return out;
+    return (T5.res && T5.res.rows) || [];
+  }
+  // 벤더 품번이 없는 품목: 거래처가 오더센터에 있으면 그 벤더 화면으로, 아니면 Must-Stock Items 화면의 그 상품으로
+  function t5GoNo(pid, ov){
+    if (ov) { const pg = T5_PAGE[ov] || 'index.html'; location.href = pg + (pg === 'index.html' ? '?vendor=' + encodeURIComponent(ov) : ''); return; }
+    location.href = 'https://specialmasterdj-sketch.github.io/kfood-guide/top500.html?top=1000&branch=' + encodeURIComponent(T5.d.store) + '&q=' + encodeURIComponent(window.kmMustLink.dig(pid));
+  }
+  // Must-Stock Items 화면의 ❌ → 🛒 (주문하면 저절로) — 여러 코드를 한 번에
+  function t5SetOrd(codes){
+    if (!codes.length || !T5.d) return Promise.resolve();
+    const by = (me() || {}).name || '', kts = Date.now(), base = 'inventory/top500/' + T5.d.store, fb = window.__kmFb, p = {};
+    codes.forEach(c => { p[c + '/k'] = 'ord'; p[c + '/kts'] = kts; p[c + '/kby'] = by; });
+    if (fb && fb.update) return fb.update(fb.ref(fb.db, base), p);
+    return Promise.all(Object.entries(p).map(([k, v]) => state.fbOps.set(state.fbOps.ref(state.db, base + '/' + k), v)));
+  }
+  function t5SameStore(b){ b = String(b || '').toUpperCase(); return !!T5.d && (({ LAS_OLAS:'LASOLAS', PEMBROKE:'PEMBROKE_PINES' })[b] || b) === T5.d.store; }
+  /** 주문을 보냈을 때 order-log.js 가 부른다 — 주문한 품목이 Must-Stock 화면에서 ❌ 면 🛒 오더 진행 중으로 */
+  function markOrdered(branch, vendor, ids){
+    if (!t5SameStore(branch) || !T5.res) return;
+    const cs = window.kmMustLink.toOrder(T5.d, T5.res, vendor, ids);
+    if (cs.length) t5SetOrd(cs).catch(e => console.warn('[must-stock] 🛒 표시 실패', e));
+  }
+  /** 이 지점에서 이 품번을 마지막으로 주문한 시각 (기록을 못 읽었으면 null) */
+  function orderedTs(branch, vendor, id){
+    if (!t5SameStore(branch) || !T5.ordered) return null;
+    const o = T5.ordered[(vendor + '::' + id).replace(/[.#$\[\]\/]/g, '_')]; return (o && +o.ts) || 0;
   }
   function t5Go(v, pid){
     const page = T5_PAGE[v] || 'index.html';
@@ -266,30 +271,54 @@
     return String(m.branch || '').toUpperCase() === state.branch;
   }
   function t5MarkDone(v, pid){
-    const item = T5.map && T5.map[v] && T5.map[v][pid];
-    const nm = (item && T5.names && T5.names[item]) || [pid, ''];
+    const item = T5.map && T5.map[v] && T5.map[v][pid], row = t5List().find(x => x.v === v && x.pid === pid);
+    const nm = (row && row.nm) || (item && T5.names && T5.names[item]) || [pid, ''];
     if (!window.confirm(t5t('ask', { n: (t5Lang() === 'ko' ? (nm[1] || nm[0]) : nm[0]) || pid }))) return;
     if (!state.fbOps || !state.branch) return;
+    if (row && row.nolink) { t5SetOrd([row.code]).then(() => t5Open()).catch(e => alert(t5t('fail', { e: (e && e.message) || e }))); return; }
     const ts = Date.now(), key = (v + '::' + pid).replace(/[.#$\[\]\/]/g, '_');
     const day = new Date(ts).toLocaleDateString('en-CA', { timeZone:'America/New_York' });
     state.fbOps.set(state.fbOps.ref(state.db, 'expiry/' + state.branch + '/ordRecent/' + key), { d: day, q: 0, ts, by: (me() || {}).name || '', manual: true })
-      .then(() => t5Open()).catch(e => alert(t5t('fail', { e: (e && e.message) || e })));
+      .then(() => { markOrdered(state.branch, v, [pid]); t5Open(); }).catch(e => alert(t5t('fail', { e: (e && e.message) || e })));
   }
   /* 사진 순서: 직원이 올린 사진 → 벤더 카탈로그 사진 → (없으면) 📷 빈 칸. 'k:' = kfood-guide 의 Must-Stock 사진 */
-  function t5Img(v, pid){
+  function t5Img(v, pid, row){
     let u = '';
+    if (row && row.nolink) { u = (T5.up && T5.up[pid]) || row.img || ''; if (u.slice(0, 2) === 'p:') return 'https://specialmasterdj-sketch.github.io/kfood-guide/planogram-std/img/' + u.slice(2) + '.jpg'; }
+    if (row && row.nolink) return u.slice(0, 2) === 'k:' ? 'https://specialmasterdj-sketch.github.io/kfood-guide/' + u.slice(2) : u.slice(0, 2) === 'o:' ? u.slice(2) : u;
     try { u = (window.kmImg && window.kmImg.get(v, pid)) || ''; } catch(e){}
     if (!u) u = (T5.img && T5.img[v] && T5.img[v][pid]) || '';
     return u.slice(0, 2) === 'k:' ? 'https://specialmasterdj-sketch.github.io/kfood-guide/' + u.slice(2) : u;
   }
+  // 직원이 Must-Stock 화면에서 올린 사진 (catalog/photos/<코드>) — 카탈로그 사진이 없는 품목만 하나씩
+  function t5Uploads(rows){
+    if (!state.fbOps) return;
+    T5.up = T5.up || {};
+    rows.filter(x => x.nolink && !x.img && T5.up[x.pid] === undefined).slice(0, 200).forEach(x => {
+      T5.up[x.pid] = ''; let n = String(x.pid).replace(/\D/g, ''); while (n.length > 6 && n[0] === '0') n = n.slice(1);
+      [...new Set([x.pid, n])].forEach(k => { if (!k || /[.#$\[\]\/]/.test(k)) return; try {
+        const u = state.fbOps.onValue(state.fbOps.ref(state.db, 'catalog/photos/' + k), s => { const v = s && s.val && s.val(); if (typeof v === 'string' && !T5.up[x.pid]) { T5.up[x.pid] = v;
+          document.querySelectorAll('#km-t5-sheet .km-t5-sh-it').forEach(b => { if (b.dataset.p === x.pid) { const i = document.createElement('img'); i.src = v; i.alt = ''; const h = b.querySelector('.km-t5-ph'); h.textContent = ''; h.appendChild(i); } }); }
+          setTimeout(() => { if (typeof u === 'function') u(); }, 0); }, () => {}); } catch(e){} });
+    });
+  }
   function t5Close(){ const d = document.getElementById('km-t5-sheet'); if (d) d.remove(); }
   function t5Open(){
     t5Close();
-    const all = t5List();
-    const list = all.filter(x => x.s !== 'wait');
+    const all0 = t5List();
+    const list = all0.filter(x => x.s !== 'wait');
+    const VN = v => window.kmMustLink.vendorLabel(v, T5_VNAME, t5Lang());
+    // 벤더 고르기 — 품목이 많아도 한 벤더씩 오더할 수 있게
+    const vc = {}; for (const x of list) vc[x.v] = (vc[x.v] || 0) + 1;
+    const vord = v => v === '_none' ? 1e6 : v.indexOf('pos:') === 0 ? 1e5 - (vc[v] || 0) : -(vc[v] || 0);
+    const vks = Object.keys(vc).sort((a, b) => vord(a) - vord(b));
+    if (T5.vf && !vc[T5.vf]) T5.vf = '';
+    const all = T5.vf ? all0.filter(x => x.v === T5.vf) : all0;
     const esc = s => String(s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
     let h = '<div class="km-t5-sh-in"><div class="km-t5-sh-hd"><b>' + esc(t5t('head', { n: new Set(list.map(x => x.item)).size })) + '</b><button type="button" id="km-t5-x">' + esc(t5t('close')) + '</button></div>' +
       '<div class="km-t5-sh-sub">' + esc(state.branch) + ' · ' + esc(t5t('sub')) + '</div>';
+    if (vks.length > 1) h += '<div class="km-t5-vf"><button type="button" data-vf=""' + (T5.vf ? '' : ' class="on"') + '>' + esc(({ ko:'전체', es:'Todos' })[t5Lang()] || 'All') + '</button>' +
+      vks.map(v => '<button type="button" data-vf="' + esc(v) + '"' + (T5.vf === v ? ' class="on"' : '') + '>' + esc(VN(v)) + ' ' + vc[v] + '</button>').join('') + '</div>';
     const SEC = [
       ['out',  t5t('out'), ''],
       ['late', t5t('late'), ' km-t5-sh-late'],
@@ -299,21 +328,23 @@
       const xs = all.filter(x => x.s === s); if (!xs.length) continue;
       h += '<div class="km-t5-sh-sec">' + esc(title) + ' · ' + new Set(xs.map(x => x.item)).size + '</div>';
       const byV = {}; for (const x of xs) (byV[x.v] = byV[x.v] || []).push(x);
-      for (const [v, ys] of Object.entries(byV)) {
-        h += '<div class="km-t5-sh-v">' + esc(T5_VNAME[v] || v) + ' · ' + ys.length + '</div>';
-        for (const x of ys) h += '<div class="km-t5-sh-row"><button type="button" class="km-t5-sh-it' + cls + '" data-v="' + esc(x.v) + '" data-p="' + esc(x.pid) + '"><i class="km-t5-ph">' + (t5Img(x.v, x.pid) ? '<img src="' + esc(t5Img(x.v, x.pid)) + '" alt="" loading="lazy" onerror="this.parentNode.textContent=\'📷\'">' : '📷') + '</i><span class="km-t5-tx"><b>' + esc(x.nm[0] || x.pid) + '</b><span>' + (t5Lang() === 'ko' ? esc(x.nm[1]) + ' · ' : '') + '#' + esc(x.pid) + (x.ts ? ' · ' + esc(t5t('ord', { d: t5md(x.ts) })) : '') + '</span></span></button>' +
+      for (const [v, ys] of Object.entries(byV).sort((a, b) => vord(a[0]) - vord(b[0]))) {
+        h += '<div class="km-t5-sh-v">' + esc(VN(v)) + ' · ' + ys.length + '</div>';
+        for (const x of ys) h += '<div class="km-t5-sh-row"><button type="button" class="km-t5-sh-it' + cls + '" data-v="' + esc(x.v) + '" data-p="' + esc(x.pid) + '"' + (x.nolink ? ' data-no="1" data-ov="' + esc(x.ov) + '"' : '') + '><i class="km-t5-ph">' + (t5Img(x.v, x.pid, x) ? '<img src="' + esc(t5Img(x.v, x.pid, x)) + '" alt="" loading="lazy" onerror="this.parentNode.textContent=\'📷\'">' : '📷') + '</i><span class="km-t5-tx"><b>' + esc(x.nm[0] || x.pid) + '</b><span>' + (t5Lang() === 'ko' ? (x.nm[1] ? esc(x.nm[1]) + ' · ' : '') : '') + (x.nolink ? '▮ ' + esc(window.kmMustLink.dig(x.pid)) : '#' + esc(x.pid)) + (x.ts ? ' · ' + esc(t5t('ord', { d: t5md(x.ts) })) : '') + '</span></span></button>' +
           (s !== 'wait' && t5CanClear() ? '<button type="button" class="km-t5-done" data-v="' + esc(x.v) + '" data-p="' + esc(x.pid) + '">' + esc(t5t('done')) + '</button>' : '') + '</div>';
       }
     }
-    if (!all.length) h += '<div class="km-t5-sh-sub">' + esc(t5t('none')) + '</div>';
+    if (!all0.length) h += '<div class="km-t5-sh-sub">' + esc(t5t('none')) + '</div>';
     const d = document.createElement('div');
     d.id = 'km-t5-sheet'; d.innerHTML = h + '</div>';
     d.addEventListener('click', e => {
       if (e.target === d || e.target.id === 'km-t5-x') { t5Close(); return; }
+      const vf = e.target.closest('[data-vf]'); if (vf) { T5.vf = vf.dataset.vf; t5Open(); return; }
       const dn = e.target.closest('.km-t5-done'); if (dn) { t5MarkDone(dn.dataset.v, dn.dataset.p); return; }
-      const b = e.target.closest('.km-t5-sh-it'); if (b) t5Go(b.dataset.v, b.dataset.p);
+      const b = e.target.closest('.km-t5-sh-it'); if (b) { if (b.dataset.no) t5GoNo(b.dataset.p, b.dataset.ov); else t5Go(b.dataset.v, b.dataset.p); }
     });
     document.body.appendChild(d);
+    t5Uploads(all);
   }
   function t5Panel(){
     if (typeof document === 'undefined' || !document.body) return;
@@ -1038,6 +1069,7 @@
       '.km-t5-sh-hd button{border:0;background:#f1f5f9;border-radius:8px;padding:6px 12px;font-weight:700;cursor:pointer}' +
       '.km-t5-sh-sub{font-size:12px;color:#64748b;margin:6px 0 4px}' +
       '.km-t5-sh-v{margin:12px 0 4px;font-weight:900;font-size:13px;color:#1a5c3a}' +
+      '.km-t5-vf{display:flex;gap:6px;overflow-x:auto;padding:6px 0;position:sticky;top:-14px;background:#fff;z-index:2}.km-t5-vf button{flex:none;border:1px solid #d1d5db;background:#fff;border-radius:999px;padding:6px 12px;font-size:12.5px;font-weight:700;color:#374151;cursor:pointer;white-space:nowrap}.km-t5-vf button.on{background:#1a5c3a;border-color:#1a5c3a;color:#fff}' +
       '.km-t5-ph{flex:none;width:72px;height:72px;border-radius:8px;background:#fff;border:1px solid #e5e7eb;display:flex;align-items:center;justify-content:center;overflow:hidden;font-style:normal;font-size:22px;color:#94a3b8}' +
       '.km-t5-ph img{width:100%;height:100%;object-fit:contain;display:block}' +
       '.km-t5-tx{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0}' +
@@ -1223,7 +1255,7 @@
     badgeHTML, toggleHTML, filterChipHTML, filterLabel, cardClass,
     noteHTML, editNote, getNote, defaultUnit,
     getOverQty, overLabel, orderGuideHTML,
-    canMark, isTop500Out, t5State,
+    canMark, isTop500Out, t5State, markOrdered, orderedTs,
     isPcOnly, pcOnlyNote, pcBlock, pcClamp, pcMaxOf, togglePcOnly,
   };
 

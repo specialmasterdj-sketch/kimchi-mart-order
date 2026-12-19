@@ -218,7 +218,7 @@
 
 <div class="toast" id="toast"></div>
 
-<script>window.KM_PC_ONLY = 1;</script><script src="recommend.js?v=20261218b"></script>
+<script>window.KM_PC_ONLY = 1;</script><script src="order-log.js?v=2"></script><script src="must-link.js?v=20261218a"></script><script src="recommend.js?v=20261218c"></script>
 <!-- 🏬 헐리우드 경유 품목 (2026-09-19) -->
 <script src="home-branch.js?v=20261215c"></script>
 <script src="cart-delta.js?v=20261217a"></script>
@@ -818,21 +818,16 @@ function renderCart(){
 /* -------- EXPORT -------- */
 // 📒 품목별 마지막 주문 기록 — 다른 오더앱(order-log.js)과 같은 자리·같은 열쇠.
 // 2026-10-25 사장님: Top 500 에서 ✗ 난 품목을 오더하면 모든 오더센터에서 깜빡임이 즉시 꺼지게.
-function logWisOrdered(){
+function logWisOrdered(why){
   try {
-    const b = localStorage.getItem('km_branch') || '';
-    const fb = window.__kmFb;
-    if (!b || !fb || !fb.db) return;
-    const ts = Date.now();
-    const day = new Date(ts - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    const b = localStorage.getItem('km_branch') || '', items = {};
     for (const [cid, q] of Object.entries(CART)) {
       if (!(+q > 0)) continue;
-      // 카트 열쇠는 detailId(낱개면 __EA 붙음) — ⭐/Top 500 표시는 p.id 를 쓰므로 p.id 로 적는다
-      const p = BY_ID[String(cid).replace(/__EA$/, '')];
-      const id = p ? p.id : cid;
-      const key = ('wismettac::' + id).replace(/[.#$\[\]\/]/g, '_');
-      fb.set(fb.ref(fb.db, 'expiry/' + b + '/ordRecent/' + key), { d: day, q: +q, ts }).catch(() => {});
+      // 카트 열쇠는 detailId(낱개면 __EA 붙음) — ⭐/Must-Stock 표시는 p.id 를 쓰므로 p.id 로 적는다
+      const p = BY_ID[String(cid).replace(/__EA$/, '')], id = p ? p.id : cid;
+      items[id] = (items[id] || 0) + +q;
     }
+    window.kmLogOrder(b, 'wismettac', items, why || '보내기');   // 2026-12-18: 다른 오더앱과 같은 코드(order-log.js)로
   } catch(e){ console.warn('[wismettac] order log', e); }
 }
 
@@ -876,7 +871,7 @@ function clearCart(){
   if (window.kmClearBlocked && window.kmClearBlocked(b)) return;   // 🛡️ 2026-12-04 다른 지점 사람은 못 비운다
   const warn = t('clearWarn', { b: b || '?', types, units });
   if (!(window.kmClearConfirm ? window.kmClearConfirm(warn, types) : confirm(warn))) return;
-  logWisOrdered();
+  logWisOrdered('비우기');
   try {
     const fb = window.__kmFb;
     if (b && fb && fb.db){

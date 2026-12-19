@@ -37,6 +37,13 @@
     return new Date(ts - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   }
 
+  function clearAsk(n) {
+    var l = 'en'; try { l = localStorage.getItem('kimchi_lang') || localStorage.getItem('km_lang') || 'en'; } catch (e) {}
+    return l === 'ko' ? '이 ' + n + '개 품목을 벤더에 이미 주문했나요?\n\n[확인] = 네, 주문했습니다 (🟡 입고 대기로 기록)\n[취소] = 아니요, 그냥 비웁니다 (없음 목록에 그대로 남음)'
+      : l === 'es' ? '¿Ya pidió estos ' + n + ' productos al proveedor?\n\n[Aceptar] = Sí, ya están pedidos (🟡 en espera)\n[Cancelar] = No, solo vaciar (siguen en la lista de faltantes)'
+      : 'Were these ' + n + ' items already ordered from the vendor?\n\n[OK] = Yes, ordered (🟡 waiting for delivery)\n[Cancel] = No, just clear (they stay on the Out list)';
+  }
+
   /** @param items {품번: 수량} — 0 이하는 거른다 */
   window.kmLogOrder = function (branch, vendor, items, why) {
     try {
@@ -45,7 +52,16 @@
       var ids = Object.keys(items || {}).filter(function (id) { return (+items[id]) > 0; });
       if (!ids.length) return;
 
-      var ts = Date.now();
+      var ts = Date.now(), why0 = String(why || '');
+      /* 2026-12-18 사장님 "1단계 시작" — 비우기만 했는데 '오더함' 으로 남아 실제로 안 시킨 품목이 🟡 입고 대기로 숨던 것을 막는다.
+         · 자동백업: 장바구니 통째만 보관, 주문 기록은 남기지 않는다
+         · 비우기: 최근 3일 안에 주문 기록이 있으면 그대로 두고, 없는 품목만 "이미 주문했나요?" 를 한 번 묻는다 */
+      var logIds = ids;
+      if (why0.indexOf('자동백업') === 0) logIds = [];
+      else if (why0 === '비우기') {
+        logIds = ids.filter(function (id) { var t = window.kmRecs && window.kmRecs.orderedTs ? window.kmRecs.orderedTs(branch, vendor, id) : null; return !(t && ts - t < 3 * 864e5); });
+        if (logIds.length && !window.confirm(clearAsk(logIds.length))) logIds = [];
+      }
       var cart = {};
       ids.forEach(function (id) { cart[encKey(id)] = +items[id]; });
 
@@ -59,9 +75,12 @@
       })['catch'](function (e) { console.warn('[order log] 통째 저장 실패', e); });
 
       var day = today(ts), patch = {};
-      ids.forEach(function (id) { patch[itemKey(vendor, id)] = { d: day, q: +items[id], ts: ts }; });
+      if (!logIds.length) return;
+      logIds.forEach(function (id) { patch[itemKey(vendor, id)] = { d: day, q: +items[id], ts: ts }; });
       fb.update(fb.ref(fb.db, 'expiry/' + branch + '/ordRecent'), patch)
         ['catch'](function (e) { console.warn('[order log] 품목별 저장 실패', e); });
+      // 🛒 Must-Stock Items 화면의 ❌ 없음 → 오더 진행 중
+      if (window.kmRecs && window.kmRecs.markOrdered) window.kmRecs.markOrdered(branch, vendor, logIds);
     } catch (e) { console.warn('[order log]', e); }
   };
 })();

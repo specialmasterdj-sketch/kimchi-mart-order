@@ -455,7 +455,7 @@
 <script src="pulmuone_products.js?v=20261011"></script>
 <script src="chungjungone_products.js"></script>
 <script src="sempio_products.js"></script>
-<script src="recommend.js?v=20261218b"></script>
+<script src="order-log.js?v=2"></script><script src="must-link.js?v=20261218a"></script><script src="recommend.js?v=20261218c"></script>
 <!-- 📷 상품 사진 — 촬영·파일·URL·붙여넣기 (2026-09-20 전무님: 모든 품목에 사진) -->
 <script src="product-images.js?v=20261215c"></script>
 <!-- 🏬 헐리우드 경유 품목 (2026-09-19) -->
@@ -1679,6 +1679,10 @@ function downloadCSV() {
 //   ⚠️ 주소창 길이 제한이 있어 본문이 길면 클립보드에 복사해 붙여넣게 안내한다.
 const NDM_MAIL_FROM = 'info@miamikimchi.com';
 const NDM_MAIL_KEY  = 'ndm_order_email_to';
+/* 📒 2026-12-18: 남대문 주문도 기록한다 — 예전엔 아무 기록이 없어 오더해도 다른 화면이 몰랐다 (복사·메일 = 보냈다) */
+function ndmLogOrder(why){
+  try { const m = {}; getOrderLines().forEach(l => { m[l.key] = l.qty; }); window.kmLogOrder(state.branchId || '', 'namdaemun', m, why); } catch(e){ console.warn('[ndm] order log', e); }
+}
 function sendEmail() {
   const lines = getOrderLines();
   if (!lines.length){ alert('주문할 품목이 없습니다 / No items'); return; }
@@ -1721,7 +1725,7 @@ function sendEmail() {
   }
   // 📧 지메일 — 버튼 클릭 순간에 바로 새 창을 연다(팝업 차단 없음)
   ov.querySelector('#ndmViaGmail').onclick = () => {
-    remember('gmail');
+    remember('gmail'); ndmLogOrder('메일');
     const longBody = encodeURIComponent(body).length > 1800;   // 주소창 길이 한계
     if (longBody){ try { navigator.clipboard.writeText(body); } catch(e){} }
     // /mail/u/{계정주소}/ 형식 — ?authuser= 보다 확실하게 그 계정으로 연다 (2026-09-21: authuser 로는
@@ -1737,7 +1741,7 @@ function sendEmail() {
   };
   // 📨 아웃룩·기본 메일 앱 — 전무님 아웃룩은 이미 info@miamikimchi.com 으로 로그인돼 있다
   ov.querySelector('#ndmViaApp').onclick = () => {
-    remember('app');
+    remember('app'); ndmLogOrder('메일');
     ov.remove();
     window.location.href = 'mailto:' + encodeURIComponent(to) +
       '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
@@ -1782,6 +1786,7 @@ document.getElementById("modal").addEventListener("click", e => {
 });
 document.getElementById("copyBtn").addEventListener("click", async () => {
   const msg = "Order copied / 주문서 복사됨";
+  if (getOrderLines().length) ndmLogOrder('복사');
   try {
     await navigator.clipboard.writeText(orderAsText());
     showToast(msg);
@@ -1861,6 +1866,7 @@ document.getElementById("clearBtn").addEventListener("click", () => {
     const histKey = `ndm_cart_v1_history__${bid}__${ts}`;
     localStorage.setItem(histKey, JSON.stringify({ ts:+ts, types, units, cart: state.qty }));
   } catch(e){ console.warn('namdaemun clear backup failed', e); }
+  ndmLogOrder('비우기');
   state.qty = {};
   saveState();
   // 🗑 다른 기기(폰·PC)도 같이 비우도록 '비운 시각'을 클라우드에 남긴다.
@@ -1927,6 +1933,7 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
 const auth = getAuth(app);
+window.__kmFb = { db, ref, set, update };   // 📒 order-log.js 가 쓴다
 
 if (window.kmRecs){
   window.kmRecs.init({

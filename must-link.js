@@ -34,43 +34,45 @@
     Object.keys(d.adds || {}).forEach(function (k) { var a = d.adds[k]; if (a && a.code && !L[a.code]) { L[String(a.code)] = { n: a.name || '', v: '', q: 0 }; seen[dig(a.code)] = 1; } });
     ((d.alc && d.alc.items) || []).forEach(function (a) { var r = +((a.st || {})[d.store]) || 0, k = dig(a.code); if (k && !seen[k] && r && r <= 100) { seen[k] = 1; L[a.code] = { n: a.name || '', v: '', q: 0 }; } });
 
-    var st = new Map(), codes = {}, best = {}, un = [];
+    var st = new Map(), codes = {}, best = {}, rcv = {}, un = [];
     Object.keys(counts).forEach(function (code) {
       var c = counts[code]; if (!c || typeof c !== 'object' || hide[hk(code)]) return;
       var iid = itemOf(code);
       if (iid) {
         (codes[iid] = codes[iid] || []).push(code);
+        if (+c.rcv > (rcv[iid] || 0)) rcv[iid] = +c.rcv;   // 📦 입고 확인 시각 (비었던 품목에 ✅ 있음) — 그 전 주문은 끝난 것
         var t = Math.max(+c.kts || 0, +c.ts || 0); if (!best[iid] || t > best[iid].t) best[iid] = { t: t, c: c, code: code };   // 같은 상품이 두 코드로 있으면 나중 것
-      } else if (L[code] && (c.k === 'none' || c.k === 'ord')) {
+      } else if (L[code] && (c.k === 'none' || c.k === 'low' || c.k === 'ord')) {
         var kt = +c.kts || 0, age = now - kt, s = '';
-        if (c.k === 'none') s = age < WAIT ? 'out' : ''; else s = age < WAIT ? 'wait' : age < 2 * WAIT ? 'late' : '';
+        if (c.k !== 'ord') s = age < WAIT ? (c.k === 'low' ? 'low' : 'out') : ''; else s = age < WAIT ? 'wait' : age < 2 * WAIT ? 'late' : '';
         if (s) un.push({ code: code, s: s, ts: c.k === 'ord' ? kt : 0 });
       }
     });
     Object.keys(best).forEach(function (iid) {
-      var c = best[iid].c, code = best[iid].code, kt = +c.kts || 0, age = now - kt, ordTs = 0;
+      var c = best[iid].c, code = best[iid].code, kt = +c.kts || 0, age = now - kt, ordTs = 0, low = 0;
       if (c.k === 'ord' && age < 2 * WAIT) ordTs = kt;
       else if (c.k === 'none' && age < WAIT) { /* ❌ */ }
+      else if (c.k === 'low' && age < WAIT) low = 1;   // 🔸 조금 남음 — 떨어지기 전에 미리 오더
       else if (c.k === 'have' && age < WAIT && kt >= (+c.ts || 0)) return;
       else {
         if (!d.list || typeof c.qty !== 'number' || now - (+c.ts || 0) > 2 * WAIT) return;
         if (!(c.qty < Math.max(Math.round(((L[code] || {}).q || 0) / days * 3), 2) / 2)) return;
       }
       var last = ordTs ? { ts: ordTs, q: 0 } : null;
-      (rev[iid] || []).forEach(function (r) { var o = ordered[ek(r[0] + '::' + r[1])]; if (o && +o.ts && (!last || +o.ts > +last.ts)) last = o; });
+      (rev[iid] || []).forEach(function (r) { var o = ordered[ek(r[0] + '::' + r[1])]; if (o && +o.ts > (rcv[iid] || 0) && (!last || +o.ts > +last.ts)) last = o; });
       var a = last ? now - last.ts : Infinity;
-      st.set(iid, { s: a < WAIT ? 'wait' : a < 2 * WAIT ? 'late' : 'out', ts: last ? +last.ts : 0, q: last ? last.q || 0 : 0 });
+      st.set(iid, { s: a < WAIT ? 'wait' : a < 2 * WAIT ? 'late' : low ? 'low' : 'out', ts: last ? +last.ts : 0, q: last ? last.q || 0 : 0 });
     });
 
     var rows = [];
     Object.keys(vendors).forEach(function (v) { Object.keys(vendors[v]).forEach(function (p) {
-      var i = vendors[v][p], x = st.get(i); if (x) rows.push({ v: v, pid: p, item: i, s: x.s, ts: x.ts, q: x.q, nm: names[i] || ['', ''], code: best[i].code });
+      var i = vendors[v][p], x = st.get(i); if (x) rows.push({ v: v, pid: p, item: i, s: x.s, ts: x.ts, q: x.q, nm: names[i] || ['', ''], code: best[i].code, was: wasOf(best[i].c) });
     }); });
     var info = d.info || {}, I = info.i || {}, vn = info.vn || [], ov = info.ov || {}, route = d.route || {};
     un.forEach(function (u) {
       var l = L[u.code], m = I[dig(u.code)] || [], w = ((route[hk(u.code)] || route['c' + dig(u.code)]) || {}).w || '';
       var pv = String(w || l.v || (m[0] >= 0 ? vn[m[0]] : '') || '').trim(), PV = pv.toUpperCase();
-      rows.push({ v: pv ? 'pos:' + (w ? pv : PV) : '_none', pid: u.code, item: 'u' + u.code, s: u.s, ts: u.ts, q: 0, nm: [l.n, ''], code: u.code, nolink: 1, ov: ov[PV] || '', w: w, img: m[1] || '' });
+      rows.push({ v: pv ? 'pos:' + (w ? pv : PV) : '_none', pid: u.code, item: 'u' + u.code, s: u.s, ts: u.ts, q: 0, nm: [l.n, ''], code: u.code, was: wasOf(counts[u.code]), nolink: 1, ov: ov[PV] || '', w: w, img: m[1] || '' });
     });
     return { rows: rows, st: st, codes: codes };
   }
@@ -78,9 +80,11 @@
   /* 주문한 벤더 품번들 → Must-Stock 화면에서 ❌ 로 남아 있는 코드 (🛒 로 바꿀 것) */
   function toOrder(d, res, vendor, ids) {
     var m = ((d.map || {}).vendors || {})[vendor] || {}, now = d.now || Date.now(), out = [];
-    (ids || []).forEach(function (id) { ((res && res.codes[m[id]]) || []).forEach(function (c) { var x = (d.counts || {})[c]; if (x && x.k === 'none' && now - (+x.kts || 0) < WAIT && out.indexOf(c) < 0) out.push(c); }); });
+    (ids || []).forEach(function (id) { ((res && res.codes[m[id]]) || []).forEach(function (c) { var x = (d.counts || {})[c]; if (x && (x.k === 'none' || x.k === 'low') && now - (+x.kts || 0) < WAIT && out.indexOf(c) < 0) out.push(c); }); });
     return out;
   }
+  /* 🛒 로 바꿀 때 주문 직전 매대 상태를 남긴다 — 비어 있었으면(none) ✅ 있음 = 입고, 남아 있었으면(low·have) 한 번 묻는다 */
+  function wasOf(c) { return !c || !c.k ? null : c.k === 'ord' ? (c.was || null) : c.k; }
   /* 🛒 2단계 (2026-12-18 사장님 "2단계 시작") — 추천 수량: 사장님 OVER 수량이 있으면 그대로, 없으면 이 지점 2주치 판매량 ÷ 한 박스 입수
      c = { pack(must-pack.json), store, over, pc, hub, recv(며칠 전 입고), exp(유통기한 지난 횟수), cart, other(다른 벤더 장바구니), main(주 거래처) }
      → { n 추천, sel 자동으로 담을 수량(0 = 사람이 확인), why, wk 주당 판매, u 한 박스 개수 } */
@@ -116,6 +120,6 @@
     if (v.indexOf('pos:') === 0) return v.slice(4) + ' · ' + (({ ko: '품번 연결 안 됨', es: 'sin código enlazado' })[lang] || 'code not linked');
     return (names && names[v]) || v;
   }
-  var api = { compute: compute, toOrder: toOrder, plan: plan, mainVendor: mainVendor, leftover: leftover, vendorLabel: vendorLabel, dig: dig };
+  var api = { compute: compute, toOrder: toOrder, wasOf: wasOf, plan: plan, mainVendor: mainVendor, leftover: leftover, vendorLabel: vendorLabel, dig: dig };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.kmMustLink = api;
 })(typeof window !== 'undefined' ? window : this);

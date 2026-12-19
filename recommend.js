@@ -115,6 +115,11 @@
     close:   { ko:'닫기', en:'Close', es:'Cerrar' },
     sub:     { ko:'Must-Stock Items — ❌ 없음 표시 또는 재고 🔴 긴급 품목 — 누르면 그 상품으로 바로 갑니다. 오더하면 🟡 입고 대기(1주일)로 바뀝니다.', en:'Must-Stock Items — marked ❌ Out or 🔴 critical count — tap to jump to the product. Once ordered they move to 🟡 waiting (1 week).', es:'Must-Stock Items — marcado ❌ No hay o 🔴 crítico — toquen para ir al producto. Al pedir pasan a 🟡 en espera (1 semana).' },
     out:     { ko:'🔴 없음 · 오더하세요', en:'🔴 Out · please order', es:'🔴 Sin producto · hagan el pedido' },
+    lowB:    { ko:'🔸 조금 남음 · 미리 오더', en:'🔸 Running low · order now', es:'🔸 Queda poco · pedir ya' },
+    lowTip:  { ko:'Must-Stock Items — 매장에 조금 남음 — 떨어지기 전에 오더하세요', en:'Must-Stock Items — only a few left — order before it runs out', es:'Must-Stock Items — quedan pocos — pidan antes de que se acabe' },
+    low:     { ko:'🔸 조금 남음 · 떨어지기 전에 오더하세요', en:'🔸 Running low · order before it runs out', es:'🔸 Queda poco · pidan antes de que se acabe' },
+    lowN:    { ko:' · 🔸 조금 남음 {n}', en:' · 🔸 low {n}', es:' · 🔸 queda poco {n}' },
+    fabLow:  { ko:'🔸 Must-Stock Items 조금 남음 {n}', en:'🔸 Must-Stock Items low {n}', es:'🔸 Must-Stock Items queda poco {n}' },
     late:    { ko:'🟠 입고 지연 — 주문 1주일이 지나도 없음 · 벤더 확인', en:'🟠 Late delivery — still out a week after ordering · call the vendor', es:'🟠 Entrega atrasada — sigue sin llegar una semana después · llamen al proveedor' },
     wait:    { ko:'🟡 주문함 · 입고 대기 (1주일) — 다시 시키지 마세요', en:'🟡 Ordered · waiting for delivery (1 week) — do not reorder', es:'🟡 Pedido · en espera de entrega (1 semana) — no vuelvan a pedir' },
     ord:     { ko:'{d} 주문', en:'ordered {d}', es:'pedido {d}' },
@@ -186,7 +191,7 @@
       if (!window.kmMustLink || !T5.map || !T5.codes) return;
       const d = T5.d = { map: T5.mapj, store, counts, ordered, adds, hide, alc, info, route, list: sales && sales.list };
       const res = T5.res = window.kmMustLink.compute(d), st = res.st, out = new Set();
-      st.forEach((x, id) => { if (x.s !== 'wait') out.add(id); });
+      st.forEach((x, id) => { if (x.s === 'out' || x.s === 'late') out.add(id); });
       if (!infoAsked && res.rows.some(x => x.nolink)) {   // 거래처·사진은 연결 안 된 품목이 있을 때만 받는다
         infoAsked = true;
         fetch('must-info.json?v=20261218c').then(r => r.ok ? r.json() : null).then(j => { info = j; recompute(); if (document.getElementById('km-t5-sheet')) t5Open(); }).catch(() => {});
@@ -231,7 +236,7 @@
   function t5SetOrd(codes){
     if (!codes.length || !T5.d) return Promise.resolve();
     const by = (me() || {}).name || '', kts = Date.now(), base = 'inventory/top500/' + T5.d.store, fb = window.__kmFb, p = {};
-    codes.forEach(c => { p[c + '/k'] = 'ord'; p[c + '/kts'] = kts; p[c + '/kby'] = by; });
+    codes.forEach(c => { p[c + '/k'] = 'ord'; p[c + '/kts'] = kts; p[c + '/kby'] = by; p[c + '/was'] = window.kmMustLink.wasOf((T5.d.counts || {})[c]); });
     if (fb && fb.update) return fb.update(fb.ref(fb.db, base), p);
     return Promise.all(Object.entries(p).map(([k, v]) => state.fbOps.set(state.fbOps.ref(state.db, base + '/' + k), v)));
   }
@@ -426,7 +431,7 @@
     T5.qty = T5.qty || {}; T5.left = {}; if (T5.carts && T5.cartsB === state.branch) [...new Set(t5List().map(x => x.v))].forEach(v => { T5.left[v] = t5Left(v); });
     T5.main = window.kmMustLink.mainVendor(t5List(), T5.ordered, (T5.pack || {}).pv);
     const all0 = t5List();
-    const list = all0.filter(x => x.s !== 'wait');
+    const list = all0.filter(x => x.s !== 'wait'), nLow = new Set(list.filter(x => x.s === 'low').map(x => x.item)).size, nOut = new Set(list.map(x => x.item)).size - nLow;
     const VN = v => window.kmMustLink.vendorLabel(v, T5_VNAME, t5Lang());
     // 벤더 고르기 — 품목이 많아도 한 벤더씩 오더할 수 있게
     const vc = {}; for (const x of list) vc[x.v] = (vc[x.v] || 0) + 1;
@@ -436,12 +441,13 @@
     if (T5.vf && !vc[T5.vf]) T5.vf = '';
     const all = T5.vf ? all0.filter(x => x.v === T5.vf) : all0;
     const esc = s => String(s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
-    let h = '<div class="km-t5-sh-in"><div class="km-t5-sh-hd"><b>' + esc(t5t('head', { n: new Set(list.map(x => x.item)).size })) + '</b><button type="button" id="km-t5-x">' + esc(t5t('close')) + '</button></div>' +
+    let h = '<div class="km-t5-sh-in"><div class="km-t5-sh-hd"><b>' + esc(t5t('head', { n: nOut }) + (nLow ? t5t('lowN', { n: nLow }) : '')) + '</b><button type="button" id="km-t5-x">' + esc(t5t('close')) + '</button></div>' +
       '<div class="km-t5-sh-sub">' + esc(state.branch) + ' · ' + esc(t5t('sub')) + '</div>';
     if (vks.length > 1) h += '<div class="km-t5-vf"><button type="button" data-vf=""' + (T5.vf ? '' : ' class="on"') + '>' + esc(({ ko:'전체', es:'Todos' })[t5Lang()] || 'All') + ' ' + new Set(list.map(x => x.item)).size + '</button>' +
       vks.map(v => '<button type="button" data-vf="' + esc(v) + '"' + (T5.vf === v ? ' class="on"' : '') + '>' + esc(VN(v)) + ' ' + vc[v] + '</button>').join('') + '</div>';
     const SEC = [
       ['out',  t5t('out'), ''],
+      ['low',  t5t('low'), ' km-t5-sh-low'],
       ['late', t5t('late'), ' km-t5-sh-late'],
       ['wait', t5t('wait'), ' km-t5-sh-wait'],
     ];
@@ -483,17 +489,17 @@
   function t5Panel(){
     if (typeof document === 'undefined' || !document.body) return;
     // 같은 품목을 여러 벤더에서 팔면 줄이 여러 개 — 버튼 숫자는 품목 수
-    const n = new Set(t5List().filter(x => x.s !== 'wait').map(x => x.item)).size;
+    const n = new Set(t5List().filter(x => x.s === 'out' || x.s === 'late').map(x => x.item)).size, lo = new Set(t5List().filter(x => x.s === 'low').map(x => x.item)).size;
     let btn = document.getElementById('km-t5-fab');
-    if (!n) { if (btn) btn.remove(); return; }
+    if (!n && !lo) { if (btn) btn.remove(); return; }
     if (!btn) {
       btn = document.createElement('button');
       btn.type = 'button'; btn.id = 'km-t5-fab';
       btn.addEventListener('click', t5Open);
       document.body.appendChild(btn);
     }
-    btn.textContent = t5t('fab', { n });
-    btn.title = t5t('fabTip');
+    btn.textContent = n ? t5t('fab', { n }) + (lo ? ' · 🔸 ' + lo : '') : t5t('fabLow', { n: lo });
+    btn.title = t5t(n ? 'fabTip' : 'lowTip'); btn.classList.toggle('low', !n);
   }
   // 🛑 중복 오더 막기 — 🟡 입고 대기 카드의 + 버튼은 처음 한 번 확인을 받는다 (취소하면 수량 그대로)
   if (typeof document !== 'undefined') document.addEventListener('click', e => {
@@ -586,7 +592,7 @@
     const item = m && m[String(productId)];
     return !!(item && T5.out.has(item));
   }
-  // 'out' | 'late' | 'wait' | ''
+  // 'out' | 'low' | 'late' | 'wait' | ''
   function t5State(productId){
     const m = T5.map && T5.map[state.vendor];
     const item = m && m[String(productId)];
@@ -1036,6 +1042,7 @@
     if (t1kRank(productId))  c += ' km-t1k-card';       // 🏆 Top 1000
     const t5s = t5State(productId);
     if (t5s === 'out')  c += ' km-t5-out-card';    // 🔴 Top 500 매장에 없음 → 빨강 깜빡
+    if (t5s === 'low')  c += ' km-t5-low-card';    // 🔸 조금 남음 → 주황 테두리, 깜빡이지 않음
     if (t5s === 'late') c += ' km-t5-late-card';   // 🟠 입고 지연 → 주황 깜빡
     if (t5s === 'wait') c += ' km-t5-wait-card';   // 🟡 입고 대기 → 노랑, 깜빡이지 않음
     if (expInfo(productId)) c += ' km-exp-card';   // ⚠️ 유통기한 지나 버린 적 있음
@@ -1050,6 +1057,7 @@
     if (rk) out += '<span class="km-t1k-badge" title="Must-Stock Items — ' + esc5(T5.store || '') + ' #' + rk + '">🏆 MUST-STOCK #' + rk + '</span>';
     const t5 = t5Info(productId);
     if (t5 && t5.s === 'out') out += '<span class="km-t5-out-badge" title="' + esc5(t5t('outTip')) + '">' + esc5(t5t('outB')) + '</span>';
+    if (t5 && t5.s === 'low') out += '<span class="km-t5-out-badge km-t5-low-badge" title="' + esc5(t5t('lowTip')) + '">' + esc5(t5t('lowB')) + '</span>';
     if (t5 && t5.s === 'late') out += '<span class="km-t5-out-badge km-t5-late-badge" title="' + esc5(t5t('lateTip', { d: t5md(t5.ts) })) + '">' + esc5(t5t('lateB', { d: t5md(t5.ts) })) + '</span>';
     if (t5 && t5.s === 'wait') out += '<span class="km-t5-out-badge km-t5-wait-badge" title="' + esc5(t5t('waitTip', { d: t5md(t5.ts), q: t5.q ? ' (' + t5.q + ')' : '', u: t5md(t5.ts + T5_WAIT) })) + '">' + esc5(t5t('waitB', { d: t5md(t5.ts) })) + '</span>';
     const ex = expInfo(productId);
@@ -1205,6 +1213,7 @@
       '.km-t5-warn{flex-basis:100%;margin:0;padding:8px 10px;border-radius:10px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font-size:12.5px;font-weight:700;line-height:1.45}' +
       '.km-t5-add{flex:1 1 200px;min-height:48px;border:0;border-radius:12px;background:#1a5c3a;color:#fff;font-size:15px;font-weight:800;cursor:pointer;padding:8px 12px}.km-t5-add:disabled{background:#e5e7eb;color:#6b7280;cursor:default}.km-t5-add.alt{background:#fff;color:#1a5c3a;border:1.5px solid #1a5c3a}' +
       '.km-t5-sh-sec{margin:14px 0 2px;font-weight:900;font-size:13.5px;color:#7c2d12}' +
+      '.km-t5-low-card{box-shadow:0 0 0 2px #f59e0b !important;border-radius:12px;position:relative}.km-t5-low-badge{background:#b45309 !important;animation:none !important}.km-t5-sh-it.km-t5-sh-low{border-color:#fcd34d;background:#fffbeb}#km-t5-fab.low{background:#b45309 !important;animation:none !important}' +
       '.km-t5-sh-it.km-t5-sh-late{border-color:#fdba74;background:#fff7ed}.km-t5-sh-it.km-t5-sh-wait{border-color:#fde68a;background:#fefce8}' +
       '#km-t5-fab{position:fixed;left:12px;bottom:88px;z-index:9990;border:0;border-radius:999px;padding:10px 16px;background:#dc2626;color:#fff;font-weight:900;font-size:14px;box-shadow:0 4px 14px rgba(220,38,38,.45);cursor:pointer;animation:kmT5Badge 1s ease-in-out infinite}' +
       '#km-t5-sheet{position:fixed;inset:0;z-index:9995;background:rgba(15,23,42,.55);display:flex;align-items:flex-end;justify-content:center}' +

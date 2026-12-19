@@ -152,7 +152,7 @@
       /* 📷 2026-12-18 사장님 "매장에 없음 목록이 사진이 없잖아 사진 넣어야지" — 벤더::품번 → 사진 주소 (오더 카드와 같은 카탈로그 사진) */
       fetch('top1000-img.json?v=20261218b').then(r => r.ok ? r.json() : null)
         .then(j => { if (j) { T5.img = j; if (document.getElementById('km-t5-sheet')) t5Open(); } }).catch(() => {});
-      fetch('top1000-map.json?v=20261218b').then(r => r.ok ? r.json() : null)
+      fetch('top1000-map.json?v=20261219b').then(r => r.ok ? r.json() : null)
         .then(j => {
           if (!j || !j.vendors) return;
           T5.map = j.vendors; T5.mapj = j;
@@ -1215,7 +1215,7 @@
       '.km-t5-sh-sec{margin:14px 0 2px;font-weight:900;font-size:13.5px;color:#7c2d12}' +
       '.km-t5-low-card{box-shadow:0 0 0 2px #f59e0b !important;border-radius:12px;position:relative}.km-t5-low-badge{background:#b45309 !important;animation:none !important}.km-t5-sh-it.km-t5-sh-low{border-color:#fcd34d;background:#fffbeb}#km-t5-fab.low{background:#b45309 !important;animation:none !important}' +
       '.km-t5-sh-it.km-t5-sh-late{border-color:#fdba74;background:#fff7ed}.km-t5-sh-it.km-t5-sh-wait{border-color:#fde68a;background:#fefce8}' +
-      '#km-t5-fab{position:fixed;left:12px;bottom:88px;z-index:9990;border:0;border-radius:999px;padding:10px 16px;background:#dc2626;color:#fff;font-weight:900;font-size:14px;box-shadow:0 4px 14px rgba(220,38,38,.45);cursor:pointer;animation:kmT5Badge 1s ease-in-out infinite}' +
+      '#km-t5-fab{position:fixed;left:12px;bottom:88px;z-index:150;border:0;border-radius:999px;padding:10px 16px;background:#dc2626;color:#fff;font-weight:900;font-size:14px;box-shadow:0 4px 14px rgba(220,38,38,.45);cursor:pointer;animation:kmT5Badge 1s ease-in-out infinite}' +
       '#km-t5-sheet{position:fixed;inset:0;z-index:9995;background:rgba(15,23,42,.55);display:flex;align-items:flex-end;justify-content:center}' +
       '.km-t5-sh-in{background:#fff;width:min(560px,100%);max-height:80vh;overflow:auto;border-radius:16px 16px 0 0;padding:14px 14px 20px}' +
       '.km-t5-sh-hd{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:16px;color:#b91c1c}' +

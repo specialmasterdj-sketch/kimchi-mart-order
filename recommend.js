@@ -189,7 +189,7 @@
       st.forEach((x, id) => { if (x.s !== 'wait') out.add(id); });
       if (!infoAsked && res.rows.some(x => x.nolink)) {   // 거래처·사진은 연결 안 된 품목이 있을 때만 받는다
         infoAsked = true;
-        fetch('must-info.json?v=20261218b').then(r => r.ok ? r.json() : null).then(j => { info = j; recompute(); if (document.getElementById('km-t5-sheet')) t5Open(); }).catch(() => {});
+        fetch('must-info.json?v=20261218c').then(r => r.ok ? r.json() : null).then(j => { info = j; recompute(); if (document.getElementById('km-t5-sheet')) t5Open(); }).catch(() => {});
       }
       T5.out = out; T5.st = st; notify(); t5Panel();
     };

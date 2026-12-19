@@ -35,7 +35,7 @@ fs.writeFileSync(path.join(ROOT, 'top1000-map.json'), JSON.stringify(map));
 
 // ② 사진
 const pm = J(path.join(KF, 'top500/photos-map.json')), P = {}; for (const [c, s] of Object.entries(pm)) { const u = 'top500/photos/' + s + '.jpg'; if (K.has(u)) { P[c] = P[c] || u; P[dig(c)] = P[dig(c)] || u; } }
-const ph = d => { for (const k of [d, d.slice(0, 11), d.slice(0, 12)]) if (P[k]) return 'k:' + P[k]; const g = (info[d] || {}).g || ''; return g.slice(0, 2) === 'o:' ? g.slice(2) : g.slice(0, 2) === 'x:' ? 'k:' + g.slice(2).replace(/^\.?\//, '') : g; };
+const ph = d => { for (const k of [d, d.slice(0, 11), d.slice(0, 12)]) if (P[k]) return 'k:' + P[k]; const g = (info[d] || {}).g || ''; return g.slice(0, 2) === 'o:' ? g.slice(2) : g.slice(0, 2) === 'u:' ? g.slice(2) : g.slice(0, 2) === 'x:' ? 'k:' + g.slice(2).replace(/^\.?\//, '') : g; };
 const img = {}, sib = {}; for (const [v, m] of Object.entries(map.vendors)) for (const [p, i] of Object.entries(m)) sib[i] = sib[i] || cat[v + '::' + p];
 let miss = 0; for (const [v, m] of Object.entries(map.vendors)) for (const [p, i] of Object.entries(m)) { const u = cat[v + '::' + p] || (i[0] === 'c' && ph(i.slice(1))) || sib[i]; if (u) (img[v] = img[v] || {})[p] = u; else miss++; }
 fs.writeFileSync(path.join(ROOT, 'top1000-img.json'), JSON.stringify(img));

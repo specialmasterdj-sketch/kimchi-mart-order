@@ -144,6 +144,9 @@
   function t5Start(){
     if (!T5.map) {
       T5.map = {};
+      /* 📷 2026-12-18 사장님 "매장에 없음 목록이 사진이 없잖아 사진 넣어야지" — 벤더::품번 → 사진 주소 (오더 카드와 같은 카탈로그 사진) */
+      fetch('top1000-img.json?v=20261218a').then(r => r.ok ? r.json() : null)
+        .then(j => { if (j) { T5.img = j; if (document.getElementById('km-t5-sheet')) t5Open(); } }).catch(() => {});
       fetch('top1000-map.json?v=20261206b').then(r => r.ok ? r.json() : null)
         .then(j => {
           if (!j || !j.vendors) return;
@@ -272,6 +275,13 @@
     state.fbOps.set(state.fbOps.ref(state.db, 'expiry/' + state.branch + '/ordRecent/' + key), { d: day, q: 0, ts, by: (me() || {}).name || '', manual: true })
       .then(() => t5Open()).catch(e => alert(t5t('fail', { e: (e && e.message) || e })));
   }
+  /* 사진 순서: 직원이 올린 사진 → 벤더 카탈로그 사진 → (없으면) 📷 빈 칸. 'k:' = kfood-guide 의 Must-Stock 사진 */
+  function t5Img(v, pid){
+    let u = '';
+    try { u = (window.kmImg && window.kmImg.get(v, pid)) || ''; } catch(e){}
+    if (!u) u = (T5.img && T5.img[v] && T5.img[v][pid]) || '';
+    return u.slice(0, 2) === 'k:' ? 'https://specialmasterdj-sketch.github.io/kfood-guide/' + u.slice(2) : u;
+  }
   function t5Close(){ const d = document.getElementById('km-t5-sheet'); if (d) d.remove(); }
   function t5Open(){
     t5Close();
@@ -291,7 +301,7 @@
       const byV = {}; for (const x of xs) (byV[x.v] = byV[x.v] || []).push(x);
       for (const [v, ys] of Object.entries(byV)) {
         h += '<div class="km-t5-sh-v">' + esc(T5_VNAME[v] || v) + ' · ' + ys.length + '</div>';
-        for (const x of ys) h += '<div class="km-t5-sh-row"><button type="button" class="km-t5-sh-it' + cls + '" data-v="' + esc(x.v) + '" data-p="' + esc(x.pid) + '"><b>' + esc(x.nm[0] || x.pid) + '</b><span>' + (t5Lang() === 'ko' ? esc(x.nm[1]) + ' · ' : '') + '#' + esc(x.pid) + (x.ts ? ' · ' + esc(t5t('ord', { d: t5md(x.ts) })) : '') + '</span></button>' +
+        for (const x of ys) h += '<div class="km-t5-sh-row"><button type="button" class="km-t5-sh-it' + cls + '" data-v="' + esc(x.v) + '" data-p="' + esc(x.pid) + '"><i class="km-t5-ph">' + (t5Img(x.v, x.pid) ? '<img src="' + esc(t5Img(x.v, x.pid)) + '" alt="" loading="lazy" onerror="this.parentNode.textContent=\'📷\'">' : '📷') + '</i><span class="km-t5-tx"><b>' + esc(x.nm[0] || x.pid) + '</b><span>' + (t5Lang() === 'ko' ? esc(x.nm[1]) + ' · ' : '') + '#' + esc(x.pid) + (x.ts ? ' · ' + esc(t5t('ord', { d: t5md(x.ts) })) : '') + '</span></span></button>' +
           (s !== 'wait' && t5CanClear() ? '<button type="button" class="km-t5-done" data-v="' + esc(x.v) + '" data-p="' + esc(x.pid) + '">' + esc(t5t('done')) + '</button>' : '') + '</div>';
       }
     }
@@ -1028,7 +1038,10 @@
       '.km-t5-sh-hd button{border:0;background:#f1f5f9;border-radius:8px;padding:6px 12px;font-weight:700;cursor:pointer}' +
       '.km-t5-sh-sub{font-size:12px;color:#64748b;margin:6px 0 4px}' +
       '.km-t5-sh-v{margin:12px 0 4px;font-weight:900;font-size:13px;color:#1a5c3a}' +
-      '.km-t5-sh-it{display:flex;flex-direction:column;align-items:flex-start;width:100%;text-align:left;border:1.5px solid #fecaca;background:#fff5f5;border-radius:10px;padding:8px 10px;margin:4px 0;cursor:pointer}' +
+      '.km-t5-ph{flex:none;width:72px;height:72px;border-radius:8px;background:#fff;border:1px solid #e5e7eb;display:flex;align-items:center;justify-content:center;overflow:hidden;font-style:normal;font-size:22px;color:#94a3b8}' +
+      '.km-t5-ph img{width:100%;height:100%;object-fit:contain;display:block}' +
+      '.km-t5-tx{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0}' +
+      '.km-t5-sh-it{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:1.5px solid #fecaca;background:#fff5f5;border-radius:10px;padding:8px 10px;margin:4px 0;cursor:pointer}' +
       '.km-t5-sh-it b{font-size:13.5px;color:#111}.km-t5-sh-it span{font-size:12px;color:#64748b}' +
       // Yellow box around the whole card — meant to scream "발주 필수".
       '.km-rec-card{outline:1.5px solid #f59e0b !important;outline-offset:-1.5px;' +

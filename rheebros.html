@@ -491,6 +491,7 @@ const t = (key, vars={}) => {
 function setLang(l){
   LANG = l;
   try { localStorage.setItem('rhee-lang', l); localStorage.setItem('kimchi_lang', l); } catch(e){}
+  if (window.__rheeSharedBanner) window.__rheeSharedBanner();
   updateBranchLabel();
   document.querySelectorAll('.lang-sel button').forEach(b => b.classList.toggle('on', b.dataset.lang === l));
   $('search').placeholder = t('search');
@@ -1262,14 +1263,16 @@ window.mergeMyOrderToShared = async function(){
 window.__rheeSharedBanner = function(){
   const existing = document.getElementById('rhee-shared-bar');
   if (!isSharedBranch(getBranch())){ if (existing) existing.remove(); return; }
-  if (existing) return;
+  const _k = getBranch() + (localStorage.getItem('kimchi_lang') || 'ko');
+  if (existing) { if (existing.dataset.k === _k) return; existing.remove(); }
   const grid = document.getElementById('grid');
   if (!grid || !grid.parentNode) return;
   const bar = document.createElement('div');
-  bar.id = 'rhee-shared-bar';
+  bar.id = 'rhee-shared-bar'; bar.dataset.k = _k;
   bar.style.cssText = 'margin:8px 10px;padding:10px 12px;background:#eef7ee;border:1.5px solid #2E7D32;border-radius:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap';
-  bar.innerHTML = '<span style="font-size:12.5px;font-weight:800;color:#1B5E20;flex:1;min-width:150px">🤝 헐리우드 공유 주문 — 직원이 함께 담는 하나의 주문</span>' +
-    '<button onclick="window.mergeMyOrderToShared()" style="background:#2E7D32;color:#fff;border:none;border-radius:8px;padding:8px 12px;font-size:12.5px;font-weight:800;cursor:pointer;font-family:inherit">➕ 내 기존 주문 합치기</button>';
+  const _l = localStorage.getItem('kimchi_lang') || 'ko', _b = getBranch(), _B = { MIAMI:['마이애미','Miami'], PEMBROKE_PINES:['펨브로크','Pembroke Pines'], HOLLYWOOD:['할리우드','Hollywood'], CORAL_SPRINGS:['코럴 스프링스','Coral Springs'], LASOLAS:['라스올라스','Las Olas'] }[_b] || [_b, _b];
+  bar.innerHTML = '<span style="font-size:12.5px;font-weight:800;color:#1B5E20;flex:1;min-width:150px">🤝 ' + (_l === 'ko' ? _B[0] + ' 공유 주문 — 직원이 함께 담는 하나의 주문' : _l === 'es' ? 'Pedido compartido de ' + _B[1] + ' — un solo pedido para todo el equipo' : _B[1] + ' shared order — one order the whole team fills') + '</span>' +
+    '<button onclick="window.mergeMyOrderToShared()" style="background:#2E7D32;color:#fff;border:none;border-radius:8px;padding:8px 12px;font-size:12.5px;font-weight:800;cursor:pointer;font-family:inherit">➕ ' + (_l === 'ko' ? '내 기존 주문 합치기' : _l === 'es' ? 'Sumar mi pedido' : 'Add my saved order') + '</button>';
   grid.parentNode.insertBefore(bar, grid);
 };
 

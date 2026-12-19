@@ -59,7 +59,8 @@
       var logIds = ids;
       if (why0.indexOf('자동백업') === 0) logIds = [];
       else if (why0 === '비우기') {
-        logIds = ids.filter(function (id) { var t = window.kmRecs && window.kmRecs.orderedTs ? window.kmRecs.orderedTs(branch, vendor, id) : null; return !(t && ts - t < 3 * 864e5); });
+        var lo = (window.kmRecs && window.kmRecs.leftoverIds && window.kmRecs.leftoverIds(branch, vendor, items)) || {};   // 예전에 보낸 주문이 그대로 남은 것 — 이미 기록돼 있으니 묻지도, 오늘 날짜로 다시 적지도 않는다
+        logIds = ids.filter(function (id) { if (lo[id]) return false; var t = window.kmRecs && window.kmRecs.orderedTs ? window.kmRecs.orderedTs(branch, vendor, id) : null; return !(t && ts - t < 3 * 864e5); });
         if (logIds.length && !window.confirm(clearAsk(logIds.length))) logIds = [];
       }
       var cart = {};

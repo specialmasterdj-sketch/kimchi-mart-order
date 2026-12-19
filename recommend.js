@@ -247,6 +247,8 @@
     if (!t5SameStore(branch) || !T5.ordered) return null;
     const o = T5.ordered[(vendor + '::' + id).replace(/[.#$\[\]\/]/g, '_')]; return (o && +o.ts) || 0;
   }
+  /** 장바구니 중 예전에 보낸 주문 그대로인 품번들 {품번: 시각} */
+  function leftoverIds(branch, vendor, items){ return t5SameStore(branch) && T5.ordered ? window.kmMustLink.leftover(items, T5.ordered, vendor).ids : {}; }
   function t5Go(v, pid){
     const page = T5_PAGE[v] || 'index.html';
     const here = (location.pathname.split('/').pop() || 'index.html');
@@ -330,14 +332,19 @@
     go:     { ko:'{v} 화면에서 추천 수량으로 담기 →', en:'Add suggested qty in {v} →', es:'Agregar cantidades en {v} →' },
     brand:  { ko:'{v} 품목 {k}개 담으러 가기 →', en:'{k} {v} items — open {v} →', es:'{k} artículos {v} — abrir {v} →' },
     view:   { ko:'장바구니 보기 →', en:'View cart →', es:'Ver carrito →' },
-    ask:    { ko:'{v} 장바구니에 {k}품목 {n}박스를 담을까요?\n\n담기만 합니다. 주문은 장바구니에서 확인한 뒤 보내세요.', en:'Add {k} items ({n} cases) to the {v} cart?\n\nThis only fills the cart. Review it, then send the order.', es:'¿Agregar {k} artículos ({n} cajas) al carrito de {v}?\n\nSolo llena el carrito. Revíselo y luego envíe el pedido.' },
+    left:   { ko:'⚠️ 이 장바구니에 {d} 주문이 그대로 {k}품목 남아 있습니다. 이미 보낸 주문이면 [장바구니 보기]에서 먼저 비우세요 — 그냥 보내면 또 주문됩니다.', en:'⚠️ {k} items from the {d} order are still in this cart. If it was already sent, open [View cart] and clear it first — otherwise they will be ordered again.', es:'⚠️ Quedan {k} artículos del pedido del {d} en este carrito. Si ya se envió, abra [Ver carrito] y vacíelo primero — si no, se pedirán otra vez.' },
+    has:    { ko:'장바구니에 이미 {k}품목이 있습니다', en:'{k} items already in this cart', es:'Ya hay {k} artículos en este carrito' },
+    cartOld:{ ko:'🛒 {n} 담김 · {d} 주문 그대로', en:'🛒 {n} in cart · left from {d} order', es:'🛒 {n} en carrito · del pedido {d}' },
+    ask:    { ko:'[{b}] {v} 장바구니에 {k}품목 {n}박스를 담을까요?\n\n담기만 합니다. 주문은 장바구니에서 확인한 뒤 보내세요.', en:'[{b}] Add {k} items ({n} cases) to the {v} cart?\n\nThis only fills the cart. Review it, then send the order.', es:'[{b}] ¿Agregar {k} artículos ({n} cajas) al carrito de {v}?\n\nSolo llena el carrito. Revíselo y luego envíe el pedido.' },
     added:  { ko:'✓ {k}품목을 담았습니다 — 장바구니에서 확인 후 주문하세요', en:'✓ {k} items added — review the cart, then order', es:'✓ {k} artículos agregados — revise y pida' },
   };
+  const T5B = { MIAMI:['마이애미','Miami'], PEMBROKE_PINES:['펨브로크 파인즈','Pembroke Pines'], HOLLYWOOD:['할리우드','Hollywood'], CORAL_SPRINGS:['코럴 스프링스','Coral Springs'], LASOLAS:['라스올라스','Las Olas'], WEST_PALM:['웨스트 팜','West Palm'] };
   function t5s(k, vars){ let t = (T5S[k] && (T5S[k][t5Lang()] || T5S[k].en)) || k; for (const [a, b] of Object.entries(vars || {})) t = t.split('{' + a + '}').join(b); return t; }
-  const t5Here = v => v === state.vendor && (T5_PAGE[v] || 'index.html') === (location.pathname.split('/').pop() || 'index.html') && !!window.kmMustCart;
+  const t5CartBranch = () => { try { return (localStorage.getItem('km_branch') || '').toUpperCase(); } catch(e){ return ''; } };
+  const t5Here = v => v === state.vendor && state.branch === t5CartBranch() && (T5_PAGE[v] || 'index.html') === (location.pathname.split('/').pop() || 'index.html') && !!window.kmMustCart;
   // 추천 자료와 지점 장바구니(벤더 전부)는 목록을 열 때만 읽는다
   function t5Load(){
-    if (!T5.pack && !T5.packAsk) { T5.packAsk = true; fetch('must-pack.json?v=20261218b').then(r => r.ok ? r.json() : null).then(j => { T5.pack = j; t5Again(); }).catch(() => { T5.packAsk = false; }); }
+    if (!T5.pack && !T5.packAsk) { T5.packAsk = true; fetch('must-pack.json?v=20261218c').then(r => r.ok ? r.json() : null).then(j => { T5.pack = j; t5Again(); }).catch(() => { T5.packAsk = false; }); }
     const b = state.branch; if (!state.fbOps || !b) return;
     const P = [['orders/' + b + '/_shared', ''], ['carts/rheebros/' + b + '/_shared', 'rhee_full'], ['carts/wismettac/' + b + '/_shared', 'wismettac'], ['carts/hanmi/' + b + '/_shared', 'wang'], ['carts/cj/' + b + '/_shared', 'wang'], ['expiry/' + b + '/recvRecent', '*']];
     const dec = k => { try { return decodeURIComponent(k); } catch(e){ return k; } }, C = {}; let left = P.length, R = {};
@@ -345,10 +352,21 @@
     P.forEach(([p, v]) => { let u, done = false; const fin = () => { if (done) return; done = true; setTimeout(() => { if (typeof u === 'function') u(); }, 0); if (!--left && state.branch === b) { T5.carts = C; T5.recv = R; T5.cartsB = b; t5Again(); } };
       try { u = state.fbOps.onValue(state.fbOps.ref(state.db, p), s => { if (done) return; const o = (s && s.val && s.val()) || {}; if (v === '*') R = o; else if (v) put(v, o); else for (const w of Object.keys(o)) if (!T5_PAGE[w]) put(w, o[w]); fin(); }, fin); } catch(e){ fin(); } });
   }
+  // 지금 장바구니(공용 저장본) 에 옛 주문이 남았나
+  function t5Left(v){
+    const C = T5.carts || {}, c = {}; t5Wd();
+    for (const k in C) if (k.indexOf(v + '::') === 0) c[k.slice(v.length + 2)] = C[k];
+    return window.kmMustLink.leftover(c, T5.ordered, v);
+  }
+  function t5Wd(){   // 위스메택 장바구니 번호 → 품번
+    const C = T5.carts; if (!T5.pack || !C || C === T5.cartsWd) return;
+    const W = T5.pack.wd || {}, mv = []; for (const k in C) if (k.indexOf('wismettac::') === 0 && W[k.slice(11)]) mv.push([k, 'wismettac::' + W[k.slice(11)], C[k]]);
+    mv.forEach(x => { delete C[x[0]]; }); mv.forEach(x => { C[x[1]] = x[2]; }); T5.cartsWd = C;
+  }
   function t5Again(){ if (document.getElementById('km-t5-sheet')) t5Open(true); }
   function t5Plan(x){
     const here = t5Here(x.v), MC = window.kmMustCart, C = (T5.cartsB === state.branch && T5.carts) || {}, k = x.v + '::' + x.pid;
-    if (T5.pack && C !== T5.cartsWd) { for (const [d, p] of Object.entries(T5.pack.wd || {})) { const q = C['wismettac::' + d]; if (q) { C['wismettac::' + p] = q; delete C['wismettac::' + d]; } } T5.cartsWd = C; }   // 위스메택 장바구니 번호 → 품번
+    t5Wd();
     const sib = t5List().find(y => y.item === x.item && y !== x && C[y.v + '::' + y.pid] > 0);
     const rr = T5.cartsB === state.branch && T5.recv && T5.recv[k.replace(/[.#$\[\]\/]/g, '_')], ra = rr && rr.d ? Math.floor((Date.now() - Date.parse(rr.d + 'T00:00:00')) / 864e5) : 99, r = ra <= 10 ? { ago: Math.max(0, ra) } : null, ex = here ? expInfo(x.pid) : null;
     const c = { pack: T5.pack, store: T5.d.store, over: here ? getOverQty(x.pid) : 0, pc: here && isPcOnly(x.pid), hub: !!(window.kmHub && window.kmHub.blocked(x.v, x.pid)),
@@ -356,6 +374,8 @@
     const p = window.kmMustLink.plan(x, c), vn = v => String(T5_VNAME[v] || v).replace(/ \(.*/, '');
     const tv = { cart:{ n:c.cart }, other:{ v:vn(c.other) }, recv:{ d:c.recv }, alt:{ v:vn((c.main || {}).v) }, dup:{ p:(c.main || {}).pid }, exp:{ n:c.exp }, slow:{ w:Math.round(p.u / (p.wk || 1)) } }[p.why];
     p.tag = p.why && p.why !== 'wait' ? t5s(p.why, tv) : '';
+    const lo = p.why === 'cart' && T5.left && T5.left[x.v] && T5.left[x.v].ids[x.pid]; if (lo) p.tag = t5s('cartOld', { n:c.cart, d:t5md(lo) });
+    p.old = !!lo;
     p.here = here && MC.has(x.pid); p.brand = here && !p.here && MC.brandOf ? MC.brandOf(x.pid) : '';
     p.can = p.here && !/^(cart|hub|pc|wait)$/.test(p.why);
     const set = (T5.qty || {})[T5.d.store + '|' + k]; p.q = !p.can ? 0 : set === undefined ? p.sel : set;
@@ -364,7 +384,7 @@
   // 줄 아래 설명 + 수량 조절
   function t5PlanHTML(p){
     const w = p.wk >= 10 ? Math.round(p.wk) : Math.round(p.wk * 10) / 10;
-    return '<span class="km-t5-pl">' + esc5([p.wk ? t5s('wk', { w }) : '', p.u > 0 ? t5s('box', { u:p.u }) : p.why === 'nopack' ? '' : t5s('nobox'), !p.tag ? (p.over ? t5s('over', { n:p.n }) : t5s('rec', { n:p.n })) : ''].filter(Boolean).join(' · ')) + '</span>' + (p.tag ? '<span class="km-t5-tag' + (p.why === 'cart' ? ' ok' : '') + '">' + esc5(p.tag) + '</span>' : '');
+    return '<span class="km-t5-pl">' + esc5([p.wk ? t5s('wk', { w }) : '', p.u > 0 ? t5s('box', { u:p.u }) : p.why === 'nopack' ? '' : t5s('nobox'), !p.tag ? (p.over ? t5s('over', { n:p.n }) : t5s('rec', { n:p.n })) : ''].filter(Boolean).join(' · ')) + '</span>' + (p.tag ? '<span class="km-t5-tag' + (p.why === 'cart' && !p.old ? ' ok' : '') + '">' + esc5(p.tag) + '</span>' : '');
   }
   function t5Bar(v){
     const MC = window.kmMustCart, vn = String(T5_VNAME[v] || v).replace(/ \(.*/, '');
@@ -373,9 +393,10 @@
     if (!t5Here(v)) return '<button type="button" class="km-t5-add" data-go="' + esc5(v) + '">' + esc5(t5s('go', { v:vn })) + '</button>';
     const can = ps.filter(y => y[1].can), on = can.filter(y => y[1].q > 0), n = on.reduce((a, y) => a + y[1].q, 0), chk = can.length - on.length, cart = ps.filter(y => y[1].why === 'cart').length;
     const br = {}; ps.forEach(y => { if (y[1].brand) br[y[1].brand] = (br[y[1].brand] || 0) + 1; });
-    let h = '';
-    if (can.length) h += '<button type="button" class="km-t5-add" data-add="1"' + (on.length ? '' : ' disabled') + '>' + esc5(on.length ? t5s('all', { k:on.length, n }) : t5s('zero')) + '</button>';
-    if (cart) h += '<button type="button" class="km-t5-add alt" data-cart="1">' + esc5(t5s('view')) + '</button>';
+    const L = T5.left[v] || { n:0, old:0 };
+    let h = L.old ? '<p class="km-t5-warn">' + esc5(t5s('left', { k:L.old, d:t5md(L.ts) })) + '</p>' : L.n ? '<small>' + esc5(t5s('has', { k:L.n })) + '</small>' : '';
+    if (can.length) h += '<button type="button" class="km-t5-add" data-qty-control="1" data-add="1"' + (on.length ? '' : ' disabled') + '>' + esc5(on.length ? t5s('all', { k:on.length, n }) : t5s('zero')) + '</button>';
+    if (cart || L.n) h += '<button type="button" class="km-t5-add alt" data-cart="1">' + esc5(t5s('view')) + '</button>';
     for (const [b, k] of Object.entries(br)) h += '<button type="button" class="km-t5-add alt" data-brand="' + esc5(b) + '">' + esc5(t5s('brand', { v:(MC.brandName && MC.brandName(b)) || b, k })) + '</button>';
     if (chk) h += '<small>' + esc5(t5s('skip', { k:chk })) + '</small>';
     return h;
@@ -384,7 +405,9 @@
     if (T5.cartsB !== state.branch) return;
     const on = t5List().filter(x => x.v === v && x.s !== 'wait').map(x => [x, t5Plan(x)]).filter(y => y[1].can && y[1].q > 0); if (!on.length) return;
     const m = {}; let n = 0; on.forEach(([x, p]) => { m[x.pid] = p.q; n += p.q; });
-    if (!window.confirm(t5s('ask', { v:String(T5_VNAME[v] || v).replace(/ \(.*/, ''), k:on.length, n }))) return;
+    const L = T5.left[v] || {};
+    if (!t5Here(v)) return;
+    if (!window.confirm((L.old ? t5s('left', { k:L.old, d:t5md(L.ts) }) + '\n\n' : '') + t5s('ask', { b:T5B[state.branch] ? T5B[state.branch][t5Lang() === 'ko' ? 0 : 1] : state.branch, v:String(T5_VNAME[v] || v).replace(/ \(.*/, ''), k:on.length, n }))) return;
     window.kmMustCart.add(m); on.forEach(([x]) => { delete T5.qty[T5.d.store + '|' + x.v + '::' + x.pid]; });
     _recToast(t5s('added', { k:on.length })); t5Open(true);
   }
@@ -400,7 +423,8 @@
     const old = keep === true && document.querySelector('#km-t5-sheet .km-t5-sh-in'), top = old ? old.scrollTop : 0, ov = document.querySelector('#km-t5-sheet .km-t5-vf'), left = ov ? ov.scrollLeft : 0;
     t5Close();
     if (keep !== true) t5Load();
-    T5.qty = T5.qty || {}; T5.main = window.kmMustLink.mainVendor(t5List(), T5.ordered, (T5.pack || {}).pv);
+    T5.qty = T5.qty || {}; T5.left = {}; if (T5.carts && T5.cartsB === state.branch) [...new Set(t5List().map(x => x.v))].forEach(v => { T5.left[v] = t5Left(v); });
+    T5.main = window.kmMustLink.mainVendor(t5List(), T5.ordered, (T5.pack || {}).pv);
     const all0 = t5List();
     const list = all0.filter(x => x.s !== 'wait');
     const VN = v => window.kmMustLink.vendorLabel(v, T5_VNAME, t5Lang());
@@ -428,7 +452,7 @@
       for (const [v, ys] of Object.entries(byV).sort((a, b) => vord(a[0]) - vord(b[0]))) {
         h += '<div class="km-t5-sh-v">' + esc(VN(v)) + ' · ' + ys.length + '</div>';
         for (const x of ys) { const p = x.nolink ? null : t5Plan(x); h += '<div class="km-t5-sh-row' + (p && p.q > 0 ? ' on' : '') + '" data-v="' + esc(x.v) + '" data-p="' + esc(x.pid) + '"><button type="button" class="km-t5-sh-it' + cls + '" data-v="' + esc(x.v) + '" data-p="' + esc(x.pid) + '"' + (x.nolink ? ' data-no="1" data-ov="' + esc(x.ov) + '"' : '') + '><i class="km-t5-ph">' + (t5Img(x.v, x.pid, x) ? '<img src="' + esc(t5Img(x.v, x.pid, x)) + '" alt="" loading="lazy" onerror="this.parentNode.textContent=\'📷\'">' : '📷') + '</i><span class="km-t5-tx"><b>' + esc(x.nm[0] || x.pid) + '</b><span>' + (t5Lang() === 'ko' ? (x.nm[1] ? esc(x.nm[1]) + ' · ' : '') : '') + (x.nolink ? '▮ ' + esc(window.kmMustLink.dig(x.pid)) : '#' + esc(x.pid)) + (x.ts ? ' · ' + esc(t5t('ord', { d: t5md(x.ts) })) : '') + '</span>' + (p && s !== 'wait' && T5.pack ? t5PlanHTML(p) : '') + '</span></button><div class="km-t5-rt">' +
-          (p && p.can && T5.pack ? '<div class="km-t5-st"><button type="button" data-q="-1" aria-label="−">−</button><b class="km-t5-qn">' + p.q + '</b><button type="button" data-q="1" aria-label="+">+</button></div>' : '') +
+          (p && p.can && T5.pack ? '<div class="km-t5-st" data-qty-control="1"><button type="button" data-q="-1" aria-label="−">−</button><b class="km-t5-qn">' + p.q + '</b><button type="button" data-q="1" aria-label="+">+</button></div>' : '') +
           (s !== 'wait' && t5CanClear() ? '<button type="button" class="km-t5-done" data-v="' + esc(x.v) + '" data-p="' + esc(x.pid) + '">' + esc(t5t('done')) + '</button>' : '') + '</div></div>'; }
       }
     }
@@ -1178,6 +1202,7 @@
       '.km-t5-sh-row.on .km-t5-st{border-color:#16a34a;background:#f0fdf4}.km-t5-sh-row.on .km-t5-st b{color:#14532d}' +
       '.km-t5-sh-it .km-t5-pl{color:#334155;font-weight:600}.km-t5-sh-it .km-t5-tag{color:#92400e;background:#fef3c7;border-radius:6px;padding:1px 7px;font-weight:700}.km-t5-sh-it .km-t5-tag.ok{color:#14532d;background:#dcfce7}' +
       '.km-t5-bar{position:sticky;bottom:-20px;margin:12px -14px -20px;padding:10px 14px 14px;background:#fff;border-top:1px solid #e5e7eb;display:flex;flex-wrap:wrap;gap:6px;z-index:2}.km-t5-bar small{flex-basis:100%;font-size:12px;color:#64748b}' +
+      '.km-t5-warn{flex-basis:100%;margin:0;padding:8px 10px;border-radius:10px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font-size:12.5px;font-weight:700;line-height:1.45}' +
       '.km-t5-add{flex:1 1 200px;min-height:48px;border:0;border-radius:12px;background:#1a5c3a;color:#fff;font-size:15px;font-weight:800;cursor:pointer;padding:8px 12px}.km-t5-add:disabled{background:#e5e7eb;color:#6b7280;cursor:default}.km-t5-add.alt{background:#fff;color:#1a5c3a;border:1.5px solid #1a5c3a}' +
       '.km-t5-sh-sec{margin:14px 0 2px;font-weight:900;font-size:13.5px;color:#7c2d12}' +
       '.km-t5-sh-it.km-t5-sh-late{border-color:#fdba74;background:#fff7ed}.km-t5-sh-it.km-t5-sh-wait{border-color:#fde68a;background:#fefce8}' +
@@ -1367,6 +1392,7 @@
 
   // Public API — kept stable so vendor pages don't need to change.
   window.kmRecs = {
+    leftoverIds,
     init, setVendor, setBranch, refresh,
     isGlobal, isBest, isBranch, isRecommended,
     toggleGlobal, toggleBest, toggleBranch,

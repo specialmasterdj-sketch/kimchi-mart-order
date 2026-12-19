@@ -103,11 +103,19 @@
     });
     return out;
   }
+  /* 장바구니에 남은 '이미 보낸 주문' 찾기 — 한 번에 보낸 주문(같은 시각 기록)과 수량까지 같은 품목이 5개 이상이면 옛 주문으로 본다
+     cart = {품번: 수량}, → { n 장바구니 품목 수, old 옛 주문 그대로인 수, ts 그중 가장 많은 주문의 시각, ids } */
+  function leftover(cart, ordered, v) {
+    var ks = Object.keys(cart || {}).filter(function (p) { return +cart[p] > 0; }), g = {}, old = 0, ts = 0, top = 0, ids = {};
+    ks.forEach(function (p) { var o = (ordered || {})[ek(v + '::' + p)]; if (o && +o.ts && +o.q === +cart[p]) (g[o.ts] = g[o.ts] || []).push(p); });
+    Object.keys(g).forEach(function (t) { if (g[t].length < 5) return; old += g[t].length; g[t].forEach(function (p) { ids[p] = +t; }); if (g[t].length > top) { top = g[t].length; ts = +t; } });
+    return { n: ks.length, old: old, ts: ts, ids: ids };
+  }
   function vendorLabel(v, names, lang) {
     if (v === '_none') return ({ ko: '📍 벤더 지정 필요', es: '📍 Falta indicar proveedor' })[lang] || '📍 Vendor needed';
     if (v.indexOf('pos:') === 0) return v.slice(4) + ' · ' + (({ ko: '품번 연결 안 됨', es: 'sin código enlazado' })[lang] || 'code not linked');
     return (names && names[v]) || v;
   }
-  var api = { compute: compute, toOrder: toOrder, plan: plan, mainVendor: mainVendor, vendorLabel: vendorLabel, dig: dig };
+  var api = { compute: compute, toOrder: toOrder, plan: plan, mainVendor: mainVendor, leftover: leftover, vendorLabel: vendorLabel, dig: dig };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.kmMustLink = api;
 })(typeof window !== 'undefined' ? window : this);

@@ -48,5 +48,16 @@ Object.assign(ov, { NDM:'namdaemun', 'WANG HANMI':'wang', HANMI:'wang', CJ:'wang
 const vn = [], vi = {}, out = {}; let mp = 0, mt = 0;
 for (const d in info) { if (linked['c' + d]) continue; const x = info[d]; if (x.v && vi[x.v] == null) { vi[x.v] = vn.length; vn.push(x.v); } const u = ph(d); out[d] = u ? [x.v ? vi[x.v] : -1, u] : [x.v ? vi[x.v] : -1]; if (must.has(d)) { mt++; if (u) mp++; } }
 fs.writeFileSync(path.join(ROOT, 'must-info.json'), JSON.stringify({ vn, ov, i:out }));
+// ④ must-pack.json — 추천 수량 자료: pk{벤더:{품번:한 박스 판매단위 수}} · q{품목:[지점별 판매 개수]} (308일) · pv{품목: POS 거래처의 오더센터 벤더}
+const { units } = require('./pack-units.js'), PR = {}, addp = (v, l) => { for (const p of l || []) PR[v + '::' + p.id] = PR[v + '::' + p.id] || p; };
+addp('rhee_full', ctx.RHEE_PRODUCTS); addp('wang', ctx.HANMI_PRODUCTS); addp('wang', ctx.CJ_PRODUCTS); addp('wismettac', ctx.PRODUCTS); addp('seoul_trading', ctx.__SEOUL_EXTRA); addp('seoul_trading', ctx.__SEOUL_NEW);
+for (const [v, o] of Object.entries(ctx.VENDORS)) addp(v, o.products);
+const Q = {}; let days = 0;
+BR.forEach((b, n) => { const seen = {}; for (const L of ['top1000', 'box3000', 'slow9500']) { const f = path.join(KF, L, b + '.json'); if (!fs.existsSync(f)) continue; const j = J(f); days = j.days || days; for (const p of j.items) { const d = dig(p.code); if (seen[d] || !p.qty) continue; seen[d] = 1; (Q[d] = Q[d] || [0, 0, 0, 0, 0])[n] = p.qty; } } });
+const pk = {}, q = {}, pv = {}, unk = []; let np = 0, nn = 0;
+for (const [v, m] of Object.entries(map.vendors)) for (const [p, i] of Object.entries(m)) { const d = i.slice(1), x = PR[v + '::' + p] || {}, n = units(x.size || x.packSize || '', (map.names[i] || [''])[0]); nn++; if (n) { (pk[v] = pk[v] || {})[p] = n; np++; } else unk.push(v + ' ' + p + ' | ' + (map.names[i] || [''])[0] + ' | ' + (x.size || x.packSize || '')); if (Q[d]) q[i] = Q[d]; const o = ov[(info[d] || {}).v]; if (o && map.vendors[o] && linked[i] && linked[i].has(o)) pv[i] = o; }
+fs.writeFileSync(path.join(ROOT, 'must-pack.json'), JSON.stringify({ days, br: BR, pk, q, pv }));
+if (process.argv[3]) fs.writeFileSync(process.argv[3], unk.join('\n') + '\n#####\n' + Object.entries(pk).flatMap(([v, m]) => Object.entries(m).map(([p, n]) => n + ' <= ' + ((PR[v + '::' + p] || {}).size || (PR[v + '::' + p] || {}).packSize) + ' | ' + map.names[map.vendors[v][p]][0] + ' | ' + v)).join('\n'));
+console.log('입수 확인됨', np + '/' + nn, '· 판매량', Object.keys(q).length, '· POS 거래처', Object.keys(pv).length, fs.statSync(path.join(ROOT, 'must-pack.json')).size);
 console.log('추가 연결', nx, '· 벤더 사진 없음', miss, '· 미연결 Must-Stock', mt, '(사진', mp + ')', '· must-info', Object.keys(out).length, fs.statSync(path.join(ROOT, 'must-info.json')).size);
 console.log(ov); for (const b of BR) { const L = items('top1000', b); console.log(b, L.filter(p => linked['c' + dig(p.code)]).length + '/' + L.length); }

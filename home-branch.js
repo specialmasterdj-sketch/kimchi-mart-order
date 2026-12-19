@@ -24,6 +24,10 @@
   // (12/15: 창을 안 닫고 쓰던 기기에 예전 표시가 남아 펨브록이 계속 떴다 → 2 로 올림)
   var HOMED_KEY = 'km_branch_homed2';
   var NAMES = { MIAMI:'마이애미', PEMBROKE_PINES:'펨브로크 파인즈', HOLLYWOOD:'할리우드', CORAL_SPRINGS:'코럴 스프링스', LASOLAS:'라스올라스', WEST_PALM:'웨스트 팜' };
+  var NAMES_EN = { MIAMI:'Miami', PEMBROKE_PINES:'Pembroke Pines', HOLLYWOOD:'Hollywood', CORAL_SPRINGS:'Coral Springs', LASOLAS:'Las Olas', WEST_PALM:'West Palm' };
+  function lang(){ try { return localStorage.getItem('kimchi_lang') || 'ko'; } catch(_){ return 'ko'; } }
+  function nm(b){ return (lang() === 'ko' ? NAMES[b] : NAMES_EN[b]) || b; }
+  function L(ko, en, es){ var l = lang(); return l === 'ko' ? ko : l === 'es' ? es : en; }
   function normBranch(x){
     var b = String(x || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
     if (b === 'LAS_OLAS') b = 'LASOLAS';
@@ -118,11 +122,11 @@
         pill.style.cssText = 'position:fixed;left:10px;bottom:112px;z-index:160;background:#b45309;color:#fff;border-radius:12px;padding:8px 10px 8px 12px;font:800 12.5px/1.35 system-ui,"Malgun Gothic",sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.35);max-width:76vw';
         document.body.appendChild(pill);
       }
-      var key = cur + '|' + mine;
+      var key = cur + '|' + mine + '|' + lang();
       if (pill.getAttribute('data-k') !== key){
         pill.setAttribute('data-k', key);
-        pill.innerHTML = '⚠ 다른 지점: <span style="font-size:14px">' + (NAMES[cur] || cur) + '</span><br><span style="font-weight:600;opacity:.92">내 지점은 ' + (NAMES[mine] || mine) + '</span> '
-          + '<button type="button" id="km-otherbr-go" style="margin-left:6px;border:0;border-radius:8px;background:#fff;color:#b45309;font:800 12px system-ui,sans-serif;padding:5px 9px;cursor:pointer">내 지점으로</button>';
+        pill.innerHTML = '⚠ ' + L('다른 지점', 'Other store', 'Otra tienda') + ': <span style="font-size:14px">' + nm(cur) + '</span><br><span style="font-weight:600;opacity:.92">' + L('내 지점은', 'My store:', 'Mi tienda:') + ' ' + nm(mine) + '</span> '
+          + '<button type="button" id="km-otherbr-go" style="margin-left:6px;border:0;border-radius:8px;background:#fff;color:#b45309;font:800 12px system-ui,sans-serif;padding:5px 9px;cursor:pointer">' + L('내 지점으로', 'Go to my store', 'Ir a mi tienda') + '</button>';
         var go = document.getElementById('km-otherbr-go'); if (go) go.onclick = function(e){ e.stopPropagation(); goHome(); };
       }
     } catch(e){}
@@ -138,7 +142,7 @@
       var t = e.target && e.target.closest ? e.target.closest('.qty-btn, .qbtn, .qty-input, .qnum, .ea-btn, [data-qty-control]') : null;
       if (!t || (t.closest && t.closest('#km-otherbr'))) return;
       if (okFor(cur)) return;
-      var yes = window.confirm('⚠ 지금 보고 있는 지점은 [' + (NAMES[cur] || cur) + '] 입니다.\n내 지점은 [' + (NAMES[mine] || mine) + '] 입니다.\n\n[' + (NAMES[cur] || cur) + '] 주문에 담을까요?\n\n· 확인 = ' + (NAMES[cur] || cur) + ' 주문에 담기\n· 취소 = 담지 않기 (왼쪽 아래 "내 지점으로" 를 누르면 내 지점으로 갑니다)');
+      var yes = window.confirm(lang() !== 'ko' ? L('', '⚠ You are viewing [' + nm(cur) + '].\nYour store is [' + nm(mine) + '].\n\nAdd this to the [' + nm(cur) + '] order?\n\n· OK = add to ' + nm(cur) + '\n· Cancel = do not add', '⚠ Está viendo [' + nm(cur) + '].\nSu tienda es [' + nm(mine) + '].\n\n¿Agregar al pedido de [' + nm(cur) + ']?\n\n· Aceptar = agregar a ' + nm(cur) + '\n· Cancelar = no agregar') : '⚠ 지금 보고 있는 지점은 [' + (NAMES[cur] || cur) + '] 입니다.\n내 지점은 [' + (NAMES[mine] || mine) + '] 입니다.\n\n[' + (NAMES[cur] || cur) + '] 주문에 담을까요?\n\n· 확인 = ' + (NAMES[cur] || cur) + ' 주문에 담기\n· 취소 = 담지 않기 (왼쪽 아래 "내 지점으로" 를 누르면 내 지점으로 갑니다)');
       if (yes){ try { sessionStorage.setItem('km_other_ok', JSON.stringify({ b: cur, t: Date.now() })); } catch(_){} }
       else { e.preventDefault(); e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation(); }
     } catch(_){}

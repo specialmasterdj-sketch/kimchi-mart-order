@@ -143,6 +143,7 @@
 
   .hidden{display:none!important}
 </style>
+<link rel="stylesheet" href="phone-fit.css?v=20261219a">
 </head>
 <body>
 
@@ -157,6 +158,7 @@
     <div class="lang-sel">
       <button class="on" data-lang="ko" onclick="setLang('ko')">KO</button>
       <button data-lang="en" onclick="setLang('en')">EN</button>
+      <button data-lang="es" onclick="setLang('es')">ES</button>
     </div>
     <button class="cart-btn" onclick="openCart()">
       🛒
@@ -189,7 +191,7 @@
 
 <div class="cart-bar" id="cart-bar" onclick="openCart()">
   <div class="info"><span id="cart-summary">0 종 · 0 개</span></div>
-  <button class="cta">주문 확인 →</button>
+  <button class="cta" id="cart-cta">주문 확인 →</button>
 </div>
 
 <!-- PRODUCT DETAIL MODAL -->
@@ -226,9 +228,9 @@
 <div class="toast" id="toast"></div>
 
 <script src="rheebros_products.js?v=20261217b"></script>
-<script>window.KM_PC_ONLY = 1;</script><script src="must-link.js?v=20261219a"></script><script src="recommend.js?v=20261219b"></script>
+<script>window.KM_PC_ONLY = 1;</script><script src="must-link.js?v=20261219a"></script><script src="recommend.js?v=20261219c"></script>
 <!-- 🏬 헐리우드 경유 품목 (2026-09-19) -->
-<script src="home-branch.js?v=20261215c"></script>
+<script src="home-branch.js?v=20261219a"></script>
 <script src="cart-delta.js?v=20261217a"></script>
 <script src="hub.js?v=20261207b"></script>
 <!-- 🔁 입고·주문·판매·매입가 띠 (2026-10-08) — index.html 과 같은 모듈 -->
@@ -370,7 +372,7 @@ try {
   if (saved) Object.assign(CART, JSON.parse(saved));
 } catch(e){}
 try {
-  const lang = localStorage.getItem('rhee-lang');
+  const lang = localStorage.getItem('kimchi_lang') || localStorage.getItem('rhee-lang');   // 앱 전체 공용 언어
   if (lang) LANG = lang;
 } catch(e){}
 
@@ -417,9 +419,10 @@ const BRANCHES = [
 const BRANCH_BY_ID = Object.fromEntries(BRANCHES.map(b => [b.id, b]));
 function getBranchId(){ try { return localStorage.getItem('km_branch') || ''; } catch(e){ return ''; } }
 function updateBranchLabel(){
+  const _c = $('cart-cta'); if (_c) _c.textContent = LANG==='ko' ? '주문 확인 →' : LANG==='es' ? 'Revisar pedido →' : 'Review order →';
   const b = getBranchId();
   const el = $('branch-btn-label');
-  if (el) el.textContent = (BRANCH_BY_ID[b] && BRANCH_BY_ID[b].ko) || '지점 선택';
+  if (el) el.textContent = !BRANCH_BY_ID[b] ? (LANG==='ko' ? '지점 선택' : LANG==='es' ? 'Tienda' : 'Select store') : LANG==='ko' ? BRANCH_BY_ID[b].ko : b==='LASOLAS' ? 'Las Olas' : BRANCH_BY_ID[b].en;
 }
 function setBranch(id){
   if (!BRANCH_BY_ID[id]) return;
@@ -477,7 +480,8 @@ function toast(msg, ms=1800){
 
 const I18N = {
   ko: { search:'제품명·코드·바코드 검색...', all:'전체', new:'⭐ 신제품', items:'{n}개', cart:'🛒 주문 내역', empty:'장바구니가 비어있습니다', clear:'🗑 비우기', excel:'📥 엑셀', copy:'📋 복사', summary:'<b>{types}</b>종 · 총 <b>{units}</b>개', noResults:'검색 결과가 없습니다', confirmClear:'주문 전체를 비울까요?', copied:'📋 주문 내용 복사 완료', noCart:'주문할 상품이 없습니다', allCats:'모든 세부 카테고리', clearFlt:'필터 초기화', brand:'브랜드', category:'카테고리', itemNo:'상품 번호', packSize:'팩 사이즈', minOrder:'최소 주문 수량', barcode:'바코드', orderQty:'주문 수량', addCart:'장바구니 담기', updateCart:'수량 저장', removeCart:'주문에서 제거', added:'✓ 장바구니에 추가됨', updated:'✓ 수량 업데이트됨', removed:'✓ 주문에서 제거됨' },
-  en: { search:'Search name, code, barcode...', all:'All', new:'⭐ New', items:'{n} items', cart:'🛒 Order Summary', empty:'Cart is empty', clear:'🗑 Clear', excel:'📥 Excel', copy:'📋 Copy', summary:'<b>{types}</b> items · <b>{units}</b> units', noResults:'No results found', confirmClear:'Clear all items?', copied:'📋 Order copied', noCart:'Cart is empty', allCats:'All sub-categories', clearFlt:'Clear filters', brand:'Brand', category:'Category', itemNo:'Item number', packSize:'Pack Size', minOrder:'Min Order Qty', barcode:'Barcode', orderQty:'Order Qty', addCart:'Add to Cart', updateCart:'Update Qty', removeCart:'Remove from Cart', added:'✓ Added to cart', updated:'✓ Qty updated', removed:'✓ Removed from cart' }
+  en: { search:'Search name, code, barcode...', all:'All', new:'⭐ New', items:'{n} items', cart:'🛒 Order Summary', empty:'Cart is empty', clear:'🗑 Clear', excel:'📥 Excel', copy:'📋 Copy', summary:'<b>{types}</b> items · <b>{units}</b> units', noResults:'No results found', confirmClear:'Clear all items?', copied:'📋 Order copied', noCart:'Cart is empty', allCats:'All sub-categories', clearFlt:'Clear filters', brand:'Brand', category:'Category', itemNo:'Item number', packSize:'Pack Size', minOrder:'Min Order Qty', barcode:'Barcode', orderQty:'Order Qty', addCart:'Add to Cart', updateCart:'Update Qty', removeCart:'Remove from Cart', added:'✓ Added to cart', updated:'✓ Qty updated', removed:'✓ Removed from cart' },
+  es: { search:'Buscar nombre, código, código de barras...', all:'Todo', new:'⭐ Nuevo', items:'{n} artículos', cart:'🛒 Resumen del pedido', empty:'El carrito está vacío', clear:'🗑 Vaciar', excel:'📥 Excel', copy:'📋 Copiar', summary:'<b>{types}</b> artículos · <b>{units}</b> unidades', noResults:'Sin resultados', confirmClear:'¿Vaciar todo el pedido?', copied:'📋 Pedido copiado', noCart:'El carrito está vacío', allCats:'Todas las subcategorías', clearFlt:'Quitar filtros', brand:'Marca', category:'Categoría', itemNo:'Número de artículo', packSize:'Tamaño del paquete', minOrder:'Pedido mínimo', barcode:'Código de barras', orderQty:'Cantidad', addCart:'Agregar al carrito', updateCart:'Guardar cantidad', removeCart:'Quitar del pedido', added:'✓ Agregado', updated:'✓ Cantidad actualizada', removed:'✓ Quitado del pedido' }
 };
 const t = (key, vars={}) => {
   let s = (I18N[LANG] && I18N[LANG][key]) || key;
@@ -486,7 +490,8 @@ const t = (key, vars={}) => {
 };
 function setLang(l){
   LANG = l;
-  try { localStorage.setItem('rhee-lang', l); } catch(e){}
+  try { localStorage.setItem('rhee-lang', l); localStorage.setItem('kimchi_lang', l); } catch(e){}
+  updateBranchLabel();
   document.querySelectorAll('.lang-sel button').forEach(b => b.classList.toggle('on', b.dataset.lang === l));
   $('search').placeholder = t('search');
   buildGroups();
@@ -508,6 +513,8 @@ function onBack(){
 /* -------- GROUPS (top click-bar: catalog TOC sections) -------- */
 // Renders the TOC sections as scrollable horizontal tabs. CUR_CAT drives
 // the filter — clicking a tab sets it; the dropdown below stays synced.
+const CAT_EN = { 'ITEMS':'SAMYANG', 'PRODUCT':'MYUN SARANG' };   // 카탈로그 영어 이름이 뜻을 알 수 없는 것만 고쳐 부른다
+function catLabel(c){ return LANG === 'ko' ? (c.nameKr || c.name) : (CAT_EN[c.name] || c.name); }
 function buildGroups(){
   const cats = window.RHEE_CATEGORIES || [];
   const tabs = [
@@ -520,7 +527,7 @@ function buildGroups(){
   for (const c of cats.slice().sort((a, b) => (b.id === 'produce') - (a.id === 'produce'))){
     const n = PRODUCTS.filter(p => p.category === c.name).length;
     if (!n) continue;
-    const label = (c.nameKr || c.name) + ' (' + n + ')';
+    const label = catLabel(c) + ' (' + n + ')';
     const safeName = c.name.replace(/'/g, "\\'");
     tabs.push('<button class="gtab ' + (CUR_CAT === c.name ? 'on' : '') + '" onclick="selCat(\'' + safeName + '\')" title="' + esc((c.pageRange ? (c.pageRange + ' · ') : '') + c.name) + '">' + esc(label) + '</button>');
   }
@@ -542,14 +549,14 @@ function selGroup(g){ CUR_GROUP = g; CUR_CAT = ''; buildGroups(); buildCategoryS
 // so the dropdown reads like a mini table-of-contents.
 function buildCategorySelect(){
   const totalShown = PRODUCTS.length;
-  const opts = ['<option value="">전체 (' + totalShown + ')</option>'];
+  const opts = ['<option value="">' + t('all') + ' (' + totalShown + ')</option>'];
   const cats = window.RHEE_CATEGORIES || [];
   for (const c of cats){
     const count = PRODUCTS.filter(p => p.category === c.name).length;
     if (!count) continue;
     const label = (c.pageRange ? (c.pageRange + ' · ') : '')
-      + c.name
-      + (c.nameKr ? ' (' + c.nameKr + ')' : '')
+      + (LANG === 'ko' ? c.name : catLabel(c))
+      + (LANG === 'ko' && c.nameKr ? ' (' + c.nameKr + ')' : '')
       + ' — ' + count;
     opts.push('<option value="' + esc(c.name) + '" ' + (c.name === CUR_CAT ? 'selected' : '') + '>' + esc(label) + '</option>');
   }
@@ -674,7 +681,7 @@ function render(){
         '<button class="qnum" onclick="event.stopPropagation();openQtyInput(\''+eaKey+'\','+eaQty+')" style="color:#b87500">' + eaQty + '</button>' +
         '<button class="qbtn plus" onclick="bumpQty(\''+eaKey+'\',1)">+</button>' +
       '</div>' +
-      '<div style="font-size:9.5px;color:#b87500;text-align:center;margin-top:2px;font-weight:700">🥬 낱개 / pc</div>'
+      '<div style="font-size:9.5px;color:#b87500;text-align:center;margin-top:2px;font-weight:700">🥬 ' + kmUnit('ea') + '</div>'
     ) : '';
     const plRow = showPL ? (
       '<div class="qrow" onclick="event.stopPropagation()" style="margin-top:6px;background:#e0f2fe;border:1px solid #0284c7;border-radius:8px;padding:4px">' +
@@ -682,7 +689,7 @@ function render(){
         '<button class="qnum" onclick="event.stopPropagation();openQtyInput(\''+plKey+'\','+plQty+')" style="color:#0369a1">' + plQty + '</button>' +
         '<button class="qbtn plus" onclick="bumpQty(\''+plKey+'\',1)">+</button>' +
       '</div>' +
-      '<div style="font-size:9.5px;color:#0369a1;text-align:center;margin-top:2px;font-weight:700">🏗 파레트 / Pallet</div>'
+      '<div style="font-size:9.5px;color:#0369a1;text-align:center;margin-top:2px;font-weight:700">🏗 ' + kmUnit('pl') + '</div>'
     ) : '';
     const recTools  = window.kmRecs ? window.kmRecs.toggleHTML(p.id)  : '';
     const recUnit   = window.kmRecs ? window.kmRecs.defaultUnit(p) : 'cs';
@@ -701,7 +708,7 @@ function render(){
         (p.isNew ? '<span class="new-badge">NEW</span>' : '') +
         '<img class="pimg" src="' + esc(_vimg) + '" loading="lazy" onerror="this.style.visibility=\'hidden\';this.style.background=\'#f0f0f0\'">' + _ibtn +
         '<div class="pbody">' +
-          '<div class="pname" title="' + esc(p.name) + '">' + esc(p.name) + recBadges + '</div>' +
+          '<div class="pname" title="' + esc(p.name) + '">' + esc(p.name) + '</div>' + (recBadges ? '<div class="rec-line">' + recBadges + '</div>' : '') +
           // 2026-10-08 사이트 카탈로그에 한글 이름이 2,584개 들어왔다 — 한글로 찾는 직원이 많아 카드에 바로 보여 준다
           (p.nameKr ? '<div class="pname-kr">' + esc(p.nameKr) + '</div>' : '') +
           recTools +
@@ -722,7 +729,7 @@ function render(){
             '<button class="qnum" onclick="event.stopPropagation();openQtyInput(\''+p.detailId+'\','+qty+')">' + qty + '</button>' +
             '<button class="qbtn plus" onclick="bumpQty(\''+p.detailId+'\',1)">+</button>' +
           '</div>' +
-          (_pcHide ? _pcNote : '<div style="font-size:9.5px;color:#1a5c3a;text-align:center;margin-top:2px;font-weight:700">📦 케이스 / CS</div>') +
+          (_pcHide ? _pcNote : '<div style="font-size:9.5px;color:#1a5c3a;text-align:center;margin-top:2px;font-weight:700">📦 ' + kmUnit('cs') + '</div>') +
           eaRow +
           plRow +
           '')) +

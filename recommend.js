@@ -1,3 +1,9 @@
+/* 단위 이름 — 화면 언어 하나로만 (2026-12-19: 영어 화면에 한글이 섞여 보이던 것) */
+window.kmUnit = function(u){
+  var l = 'ko'; try { l = localStorage.getItem('kimchi_lang') || 'ko'; } catch(e){}
+  var m = { cs:{ ko:'케이스 / CS', en:'Case / CS', es:'Caja / CS' }, ea:{ ko:'낱개 / pc', en:'Pieces / pc', es:'Unidades / pc' }, pl:{ ko:'파레트 / Pallet', en:'Pallet', es:'Tarima / Pallet' } }[u];
+  return m[l] || m.en;
+};
 /* Owner-recommended products — single scope, owner-only.
    Only B.H.K (사장님) marks ⭐ products. Every staff member at every branch
    sees the same set: a strong yellow box around the card so the must-order
@@ -733,10 +739,12 @@
   //   recs_global/<vendor>/<id>/pcOnly — 별표·BEST 와 같은 자리라 규칙 배포 없이 전 지점 공통.
   //   켜지면 타일의 케이스 줄이 사라지고(이미 담긴 케이스는 빼기만 가능) 낱개 줄만 남는다.
   // 🥬 11-02 2차: "제품마다 낱개 몇 개로 오더하라" — 버튼 누르면 개수를 묻고, 직원은 그 개수까지만 낱개로 담는다.
+  function _isKo(){ try { return (localStorage.getItem('kimchi_lang') || 'ko') === 'ko'; } catch(e){ return true; } }
   function isPcOnly(productId){ return state.pcIds.has(fbKey(productId)); }
   function pcMaxOf(productId){ return state.pcMax[fbKey(productId)] || 0; }
   function pcOnlyNote(productId){
     const mx = productId == null ? 0 : pcMaxOf(productId);
+    if (!_isKo()) { const es = localStorage.getItem('kimchi_lang') === 'es'; return '<div class="km-pc-only">🥬 ' + (es ? 'Solo por unidad' : 'Pieces only') + (mx ? ' · max ' + mx + ' pc' : '') + '</div>'; }
     return '<div class="km-pc-only">🥬 낱개로만 주문' + (mx ? ' · 최대 ' + mx + '개' : '') +
            '<br><span style="font-weight:700;font-size:9.5px">Pieces only' + (mx ? ' · max ' + mx + ' pc' : '') + '</span></div>';
   }
@@ -1100,7 +1108,7 @@
         '<button class="km-rec-tool km-rec-pc-btn' + (onPc ? ' on' : '') + '" ' +
                 'onclick="event.stopPropagation();window.kmRecs.togglePcOnly(\'' + id + '\')" ' +
                 'title="' + (onPc ? '낱개 최대 개수 바꾸기 / 0 = 해제' : '낱개 지정 — 이 상품을 낱개 몇 개까지만 주문하게 (사장님만 보임)') + '">' +
-          (onPc ? (pcMx ? '🥬' + pcMx + '개' : '🥬낱개') : '낱개') +
+          (onPc ? '🥬' + (pcMx || '') + (_isKo() ? (pcMx ? '개' : '낱개') : ' PC') : (_isKo() ? '낱개' : 'PC')) +
         '</button>')) +
       '</div>'
     );

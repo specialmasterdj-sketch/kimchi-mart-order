@@ -136,6 +136,7 @@
 
   .hidden{display:none!important}
 </style>
+<link rel="stylesheet" href="phone-fit.css?v=20261219a">
 </head>
 <body>
 
@@ -218,9 +219,9 @@
 
 <div class="toast" id="toast"></div>
 
-<script>window.KM_PC_ONLY = 1;</script><script src="order-log.js?v=3"></script><script src="must-link.js?v=20261219a"></script><script src="recommend.js?v=20261219b"></script>
+<script>window.KM_PC_ONLY = 1;</script><script src="order-log.js?v=3"></script><script src="must-link.js?v=20261219a"></script><script src="recommend.js?v=20261219c"></script>
 <!-- 🏬 헐리우드 경유 품목 (2026-09-19) -->
-<script src="home-branch.js?v=20261215c"></script>
+<script src="home-branch.js?v=20261219a"></script>
 <script src="cart-delta.js?v=20261217a"></script>
 <script src="hub.js?v=20261207b"></script>
 <script src="vendor_barcodes.js?v=20261219a"></script>
@@ -605,7 +606,7 @@ function render(){
           ? '<img class="pimg" src="' + esc(_vimg) + '" loading="lazy" onerror="this.style.visibility=\'hidden\';this.style.background=\'#f4f4f4\'">'
           : '<div class="pimg" style="display:flex;align-items:center;justify-content:center;background:#f4f4f4;font-size:30px">&#128230;</div>') + _ibtn +
         '<div class="pbody">' +
-          '<div class="pname" title="' + esc(p.name) + '">' + esc(p.name) + recBadges + '</div>' +
+          '<div class="pname" title="' + esc(p.name) + '">' + esc(p.name) + '</div>' + (recBadges ? '<div class="rec-line">' + recBadges + '</div>' : '') +
           recTools +
           '<div class="pmeta"><span class="code">#' + esc(p.id) + '</span> · ' + esc(p.packSize||'-') + '</div>' +
           (p.brand ? '<div class="pbrand">' + esc(p.brand) + '</div>' : '') +

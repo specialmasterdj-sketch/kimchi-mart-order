@@ -356,6 +356,7 @@
     .modal { max-height: none; box-shadow: none; }
   }
 </style>
+<link rel="stylesheet" href="phone-fit.css?v=20261219a">
 </head>
 <body>
 
@@ -455,11 +456,11 @@
 <script src="pulmuone_products.js?v=20261011"></script>
 <script src="chungjungone_products.js"></script>
 <script src="sempio_products.js"></script>
-<script src="order-log.js?v=3"></script><script src="must-link.js?v=20261219a"></script><script src="recommend.js?v=20261219b"></script>
+<script src="order-log.js?v=3"></script><script src="must-link.js?v=20261219a"></script><script src="recommend.js?v=20261219c"></script>
 <!-- 📷 상품 사진 — 촬영·파일·URL·붙여넣기 (2026-09-20 전무님: 모든 품목에 사진) -->
 <script src="product-images.js?v=20261215c"></script>
 <!-- 🏬 헐리우드 경유 품목 (2026-09-19) -->
-<script src="home-branch.js?v=20261215c"></script>
+<script src="home-branch.js?v=20261219a"></script>
 <script src="cart-delta.js?v=20261217a"></script>
 <script src="hub.js?v=20261207b"></script>
 <script>
@@ -1125,7 +1126,8 @@ function updateBranchUI() {
   const lbl = document.getElementById("branchLabel");
   if (state.branchId && BRANCH_BY_ID[state.branchId]) {
     const b = BRANCH_BY_ID[state.branchId];
-    lbl.textContent = `📍 ${b.en} / ${b.ko}`;
+    let _l = 'en'; try { _l = localStorage.getItem('kimchi_lang') || 'ko'; } catch(e){}
+    lbl.textContent = '📍 ' + (_l === 'ko' ? b.ko : b.id === 'LASOLAS' ? 'Las Olas' : b.en);
     btn.classList.remove("unset");
   } else {
     lbl.textContent = "⚠️ Select branch / 지점 선택";

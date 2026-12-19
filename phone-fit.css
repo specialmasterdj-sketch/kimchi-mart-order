@@ -1,0 +1,58 @@
+/* phone-fit.css — 📱 오더 페이지 공통 폰 화면 (2026-12-19 사장님: "핸드폰에서 열면 위에가 깨져서 나와")
+   · 제목줄: 1줄 = 뒤로·벤더 이름·장바구니 / 2줄 = 지점·언어  · 떠 있던 버튼은 맨 아래 전용 줄로 (상품·수량칸을 가리지 않게) */
+#branch-btn, .lang-btn, .lang-sel button { white-space:nowrap; flex-shrink:0; }
+.cat-tabs, .groups { scrollbar-width:none; }
+.cat-tabs::-webkit-scrollbar, .groups::-webkit-scrollbar { display:none; }
+.rec-line { margin:0 0 3px; line-height:1.5; }
+@media (max-width:600px) {
+  /* ---- index.html ---- */
+  .header { flex-wrap:wrap; justify-content:flex-start; gap:6px 8px; padding:8px 12px; }
+  .header-right { display:contents; }
+  .header > .back-btn { order:1; flex:none; width:38px; padding:2px 0; font-size:24px; line-height:34px; }
+  .header > h1 { order:2; flex:1 1 calc(100% - 104px); min-width:0; font-size:17px; line-height:1.2; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .header > h1 small { font-size:11.5px; overflow:hidden; text-overflow:ellipsis; }
+  .header-right > .back-btn { order:3; flex:none; width:42px; padding:2px 0; font-size:24px; line-height:34px; }
+  .header-right > #branch-btn { order:4; min-height:34px; }
+  .header-right > .lang-bar { order:5; margin-left:auto; }
+  .header .lang-btn { min-height:34px; min-width:36px; padding:4px 8px; }
+  .header-right > .lock-btn { order:6; min-height:34px; }
+  #app:has(> .browse) { display:flex; flex-direction:column; height:100vh; height:100dvh; }
+  #app:has(> .browse) > .header { flex:none; }
+  #app > .browse { flex:1; min-height:0; height:auto; }
+  .main-content { min-width:0; }
+  /* ---- 한미 · 리브라더스 · 위스메탁 ---- */
+  .hdr { flex-wrap:wrap; gap:6px 8px; padding:8px 12px; height:88px; align-content:center; }
+  .hdr-acts { display:contents; }
+  .hdr > .back-btn { order:1; }
+  .hdr > .hdr-title { order:2; flex:1 1 calc(100% - 100px); min-width:0; text-align:left; }
+  .hdr-title h1 { font-size:17px; line-height:1.15; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .hdr-title p { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .hdr-acts > .cart-btn { order:3; flex:none; }
+  .hdr-acts > #branch-btn { order:4; min-height:32px; }
+  .hdr-acts > #brand-switch-btn { order:5; min-height:32px; white-space:nowrap; }
+  .hdr-acts > .lang-sel { order:6; margin-left:auto; }
+  .lang-sel button { min-height:32px; }
+  .groups { top:88px; }
+  .cbar { position:static; }
+  .sbar { top:134px; }
+  /* ---- 남대문 ---- */
+  header .title-row > div { min-width:0; }
+  header .title-row h1, header .title-row .meta { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  header .title-row h1 { font-size:16px; }
+  header .branch-btn { padding:7px 10px; font-size:12px; }
+  /* ---- 🔴 Must-Stock 버튼 = 화면 맨 아래 한 줄 (떠다니지 않음) ---- */
+  #km-t5-fab { left:0 !important; right:0; bottom:0 !important; width:100%; height:38px; padding:0 12px !important; border-radius:0 !important; font-size:13px !important; box-shadow:none !important; animation:none !important;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  body:has(#km-t5-fab) { padding-bottom:118px; }
+  body:has(#km-t5-fab) .cart-bar, body:has(#km-t5-fab) .summary-bar { bottom:38px; }
+  body:has(#km-t5-fab):has(#app) { padding-bottom:38px; }
+  body:has(#km-t5-fab) #app:has(> .browse) { height:calc(100vh - 38px); height:calc(100dvh - 38px); }
+  /* 주문 보기 버튼이 있으면 아래 줄을 둘로 나눈다: 왼쪽 Must-Stock · 오른쪽 주문 보기 */
+  .float-order { bottom:0; right:0; left:0; height:50px; padding:0 14px; border-radius:0; box-shadow:none; justify-content:center; font-size:15px; white-space:nowrap; }
+  .float-order:active { transform:none; opacity:.85; }
+  #app:has(> .browse):has(> .float-order) { height:calc(100vh - 50px); height:calc(100dvh - 50px); }
+  body:has(#km-t5-fab):has(.float-order) { padding-bottom:50px; }
+  body:has(#km-t5-fab) #app:has(> .browse):has(> .float-order) { height:calc(100vh - 50px); height:calc(100dvh - 50px); }
+  body:has(#km-t5-fab) .float-order { left:54%; }
+  body:has(.float-order) #km-t5-fab { right:auto; width:54%; height:50px; white-space:normal; line-height:1.2; }
+}

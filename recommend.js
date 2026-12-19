@@ -158,7 +158,7 @@ window.kmUnit = function(u){
       /* 📷 2026-12-18 사장님 "매장에 없음 목록이 사진이 없잖아 사진 넣어야지" — 벤더::품번 → 사진 주소 (오더 카드와 같은 카탈로그 사진) */
       fetch('top1000-img.json?v=20261218b').then(r => r.ok ? r.json() : null)
         .then(j => { if (j) { T5.img = j; if (document.getElementById('km-t5-sheet')) t5Open(); } }).catch(() => {});
-      fetch('top1000-map.json?v=20261219b').then(r => r.ok ? r.json() : null)
+      fetch('top1000-map.json?v=20261219c').then(r => r.ok ? r.json() : null)
         .then(j => {
           if (!j || !j.vendors) return;
           T5.map = j.vendors; T5.mapj = j;

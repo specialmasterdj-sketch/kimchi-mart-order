@@ -226,7 +226,7 @@
 <div class="toast" id="toast"></div>
 
 <script src="rheebros_products.js?v=20261217b"></script>
-<script>window.KM_PC_ONLY = 1;</script><script src="must-link.js?v=20261218a"></script><script src="recommend.js?v=20261218d"></script>
+<script>window.KM_PC_ONLY = 1;</script><script src="must-link.js?v=20261218b"></script><script src="recommend.js?v=20261218e"></script>
 <!-- 🏬 헐리우드 경유 품목 (2026-09-19) -->
 <script src="home-branch.js?v=20261215c"></script>
 <script src="cart-delta.js?v=20261217a"></script>
@@ -394,6 +394,15 @@ window.KM_W = {
     if ($('cart-modal').classList.contains('show')) renderCart();
     updateCartBar();
   }
+};
+
+// 🛒 Must-Stock '모두 담기' (recommend.js) 가 쓰는 장바구니 창구
+window.kmMustCart = {
+  _id(pid){ const p = PRODUCTS.find(x => String(x.id) === String(pid)) || BY_ID[pid]; return p ? p.detailId : ''; },
+  has(pid){ return !!this._id(pid); },
+  get(pid){ const d = this._id(pid); return d ? (CART[d] || CART[d + '__EA'] || CART[d + '__PL'] || 0) : 0; },
+  add(m){ for (const pid in m) { const d = this._id(pid); if (d && m[pid] > 0) CART[d] = m[pid]; } saveCart(); render(); updateCartBar(); },
+  open(){ openCart(); }
 };
 
 // ===== BRANCH SELECTOR =====

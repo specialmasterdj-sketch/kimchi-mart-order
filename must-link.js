@@ -81,11 +81,33 @@
     (ids || []).forEach(function (id) { ((res && res.codes[m[id]]) || []).forEach(function (c) { var x = (d.counts || {})[c]; if (x && x.k === 'none' && now - (+x.kts || 0) < WAIT && out.indexOf(c) < 0) out.push(c); }); });
     return out;
   }
+  /* 🛒 2단계 (2026-12-18 사장님 "2단계 시작") — 추천 수량: 사장님 OVER 수량이 있으면 그대로, 없으면 이 지점 2주치 판매량 ÷ 한 박스 입수
+     c = { pack(must-pack.json), store, over, pc, hub, recv(며칠 전 입고), exp(유통기한 지난 횟수), cart, other(다른 벤더 장바구니), main(주 거래처) }
+     → { n 추천, sel 자동으로 담을 수량(0 = 사람이 확인), why, wk 주당 판매, u 한 박스 개수 } */
+  function plan(x, c) {
+    var k = c.pack || {}, u = ((k.pk || {})[x.v] || {})[x.pid] || 0, bi = (k.br || []).indexOf(c.store), q = ((k.q || {})[x.item] || [])[bi] || 0, wk = q / (k.days || 308) * 7;
+    var n = c.over > 0 ? c.over : (u > 0 && wk > 0 ? Math.min(30, Math.max(1, Math.round(wk * 2 / u))) : 1);
+    var why = c.cart > 0 ? 'cart' : c.hub ? 'hub' : c.pc ? 'pc' : c.other ? 'other' : x.s === 'wait' ? 'wait' : x.s === 'late' ? 'late' : c.recv != null ? 'recv' : (c.main && c.main.v !== x.v) ? 'alt' : (c.main && c.main.pid !== x.pid) ? 'dup' : c.exp ? 'exp' : '';
+    if (!why && !(c.over > 0)) why = u < 0 ? 'ea' : !wk ? 'nosale' : (u > 0 && u / wk > 12) ? 'slow' : (!u && wk < 2) ? 'nopack' : '';
+    return { n: n, sel: why ? 0 : n, why: why, wk: wk, u: u, over: c.over > 0 };
+  }
+  /* 같은 품목을 여러 벤더가 팔 때 한 곳에서만 자동으로 담는다 — 마지막으로 주문한 벤더 → POS 거래처 → 첫 번째 */
+  function mainVendor(rows, ordered, pv) {
+    var by = {}, out = {};
+    (rows || []).forEach(function (x) { if (!x.nolink) (by[x.item] = by[x.item] || []).push(x); });
+    Object.keys(by).forEach(function (i) {
+      var ys = by[i], b = null, t = 0;
+      ys.forEach(function (x) { var o = (ordered || {})[ek(x.v + '::' + x.pid)]; if (o && +o.ts > t) { t = +o.ts; b = x; } });
+      if (!b && pv && pv[i]) b = ys.filter(function (x) { return x.v === pv[i]; })[0] || null;
+      b = b || ys[0]; out[i] = { v: b.v, pid: b.pid };
+    });
+    return out;
+  }
   function vendorLabel(v, names, lang) {
     if (v === '_none') return ({ ko: '📍 벤더 지정 필요', es: '📍 Falta indicar proveedor' })[lang] || '📍 Vendor needed';
     if (v.indexOf('pos:') === 0) return v.slice(4) + ' · ' + (({ ko: '품번 연결 안 됨', es: 'sin código enlazado' })[lang] || 'code not linked');
     return (names && names[v]) || v;
   }
-  var api = { compute: compute, toOrder: toOrder, vendorLabel: vendorLabel, dig: dig };
+  var api = { compute: compute, toOrder: toOrder, plan: plan, mainVendor: mainVendor, vendorLabel: vendorLabel, dig: dig };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.kmMustLink = api;
 })(typeof window !== 'undefined' ? window : this);

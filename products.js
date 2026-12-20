@@ -25557,7 +25557,22 @@ wang: {
       { id: "FXX-101", brand: "FORTUNE", name: "FORTUNE PRODUCT (ASSORTED 4)", nameKr: "", size: "EA", category: "tb-other", avgQty: 0, price: 0, image: "" },
       { id: "FOOD", brand: "FORTUNE", name: "FORTUNE HANDMADE", nameKr: "", size: "EA", category: "tb-other", avgQty: 0, price: 0, image: "" },
       { id: "MAO-001", brand: "HELLO KITTY", name: "HELLO KITTY MUG", nameKr: "", size: "EA", category: "tb-other", avgQty: 0, price: 0, image: "images/twobros/products/MAO-001.jpg" },
-      { id: "YTD004", brand: "TWO BROS", name: "TWO BROS PRODUCT (ASSORTED)", nameKr: "", size: "EA", category: "tb-other", avgQty: 0, price: 0, image: "" }
+      { id: "YTD004", brand: "TWO BROS", name: "TWO BROS PRODUCT (ASSORTED)", nameKr: "", size: "EA", category: "tb-other", avgQty: 0, price: 0, image: "" },
+      { id: "FYU-003", brand: "FORTUNE", name: "FORTUNE STRAWBERRY FLAVORED DRINK", nameKr: "", size: "420ML x15", category: "tb-beverages", avgQty: 0, price: 26, image: "" },
+      { id: "FYU-004", brand: "FORTUNE", name: "FORTUNE LYCHEE FLAVORED DRINK", nameKr: "", size: "420ML x15", category: "tb-beverages", avgQty: 0, price: 26, image: "" },
+      { id: "FYU-005", brand: "FORTUNE", name: "FORTUNE PASSION FRUIT FLAVORED DRINK", nameKr: "", size: "420ML x15", category: "tb-beverages", avgQty: 0, price: 26, image: "" },
+      { id: "FXT201", brand: "FORTUNE", name: "FORTUNE YOGURT DRINK ORIGINAL", nameKr: "", size: "320G x12", category: "tb-dairy", avgQty: 0, price: 24, image: "" },
+      { id: "FXT202", brand: "FORTUNE", name: "FORTUNE YOGURT DRINK PEACH", nameKr: "", size: "320G x12", category: "tb-dairy", avgQty: 0, price: 24, image: "" },
+      { id: "FXT203", brand: "FORTUNE", name: "FORTUNE YOGURT DRINK STRAWBERRY", nameKr: "", size: "320G x12", category: "tb-dairy", avgQty: 0, price: 24, image: "" },
+      { id: "FNP004", brand: "FORTUNE", name: "FORTUNE HALO HALO COCONUT JUICE W/ NATA DE COCO", nameKr: "", size: "320ML x24", category: "tb-beverages", avgQty: 0, price: 18, image: "" },
+      { id: "A1-003", brand: "FORTUNE", name: "FORTUNE PUMPKIN FLAVOR BREAD", nameKr: "", size: "330G x10", category: "tb-bakery", avgQty: 0, price: 38, image: "" },
+      { id: "FBZ101", brand: "CIAO", name: "CIAO BAKED WHEAT BREAD MILK", nameKr: "", size: "65G x24", category: "tb-bakery", avgQty: 0, price: 32, image: "" },
+      { id: "FBZ102", brand: "CIAO", name: "CIAO BAKED WHEAT BREAD STRAWBERRY", nameKr: "", size: "65G x24", category: "tb-bakery", avgQty: 0, price: 32, image: "" },
+      { id: "FBZ103", brand: "CIAO", name: "CIAO BAKED WHEAT BREAD BROWN SUGAR", nameKr: "", size: "65G x24", category: "tb-bakery", avgQty: 0, price: 32, image: "" },
+      { id: "FBZ104", brand: "CIAO", name: "CIAO BAKED WHEAT BREAD TARO", nameKr: "", size: "65G x24", category: "tb-bakery", avgQty: 0, price: 32, image: "" },
+      { id: "FBZ105", brand: "CIAO", name: "CIAO BAKED WHEAT BREAD CHOCOLATE", nameKr: "", size: "65G x24", category: "tb-bakery", avgQty: 0, price: 32, image: "" },
+      { id: "FMF301", brand: "FORTUNE", name: "FORTUNE BURST BREAD CHOCOLATE", nameKr: "", size: "360G x10", category: "tb-bakery", avgQty: 0, price: 42, image: "" },
+      { id: "FMF302", brand: "FORTUNE", name: "FORTUNE BURST BREAD YOGURT", nameKr: "", size: "360G x10", category: "tb-bakery", avgQty: 0, price: 42, image: "" }
     ]
   },
 

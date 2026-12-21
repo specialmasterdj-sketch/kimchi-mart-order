@@ -45,7 +45,7 @@
   }
 
   /** @param items {품번: 수량} — 0 이하는 거른다 */
-  window.kmLogOrder = function (branch, vendor, items, why) {
+  window.kmLogOrder = function (branch, vendor, items, why, codes) {   // codes = {품번: 연결표 품번} — 화면 열쇠와 연결표 품번이 다른 벤더(남대문)
     try {
       var fb = window.__kmFb;
       if (!fb || !fb.db || !branch || !vendor) return;
@@ -77,11 +77,11 @@
 
       var day = today(ts), patch = {};
       if (!logIds.length) return;
-      logIds.forEach(function (id) { patch[itemKey(vendor, id)] = { d: day, q: +items[id], ts: ts }; });
+      logIds.forEach(function (id) { patch[itemKey(vendor, id)] = { d: day, q: +items[id], ts: ts }; if (codes && codes[id]) patch[itemKey(vendor, codes[id])] = { d: day, q: +items[id], ts: ts }; });
       fb.update(fb.ref(fb.db, 'expiry/' + branch + '/ordRecent'), patch)
         ['catch'](function (e) { console.warn('[order log] 품목별 저장 실패', e); });
       // 🛒 Must-Stock Items 화면의 ❌ 없음 → 오더 진행 중
-      if (window.kmRecs && window.kmRecs.markOrdered) window.kmRecs.markOrdered(branch, vendor, logIds);
+      if (window.kmRecs && window.kmRecs.markOrdered) window.kmRecs.markOrdered(branch, vendor, codes ? logIds.concat(logIds.map(function (id) { return codes[id]; }).filter(Boolean)) : logIds);
     } catch (e) { console.warn('[order log]', e); }
   };
 })();

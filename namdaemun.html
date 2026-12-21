@@ -456,7 +456,7 @@
 <script src="pulmuone_products.js?v=20261011"></script>
 <script src="chungjungone_products.js"></script>
 <script src="sempio_products.js"></script>
-<script src="order-log.js?v=3"></script><script src="must-link.js?v=20261219c"></script><script src="recommend.js?v=20261219c"></script>
+<script src="order-log.js?v=4"></script><script src="must-link.js?v=20261221a"></script><script src="recommend.js?v=20261221a"></script>
 <!-- 📷 상품 사진 — 촬영·파일·URL·붙여넣기 (2026-09-20 전무님: 모든 품목에 사진) -->
 <script src="product-images.js?v=20261215c"></script>
 <!-- 🏬 헐리우드 경유 품목 (2026-09-19) -->
@@ -1683,8 +1683,17 @@ function downloadCSV() {
 const NDM_MAIL_FROM = 'info@miamikimchi.com';
 const NDM_MAIL_KEY  = 'ndm_order_email_to';
 /* 📒 2026-12-18: 남대문 주문도 기록한다 — 예전엔 아무 기록이 없어 오더해도 다른 화면이 몰랐다 (복사·메일 = 보냈다) */
+// 🛒 Must-Stock '모두 담기'·보내기 직전 확인 (recommend.js) 이 쓰는 장바구니 창구 — 품번(plu, 없으면 영문 이름) ↔ 화면 열쇠(칸:품번)
+window.kmMustCart = {
+  _k(pid){ for (const s of SECTIONS) for (const it of s.items || []) if (String(it.plu || it.en) === String(pid)) return itemKey(s.id, it); return ''; },
+  has(pid){ return !!this._k(pid); },
+  get(pid){ const k = this._k(pid); return k ? +state.qty[k] || 0 : 0; },
+  add(m){ for (const pid in m) { const k = this._k(pid); if (k && m[pid] > 0) state.qty[k] = m[pid]; } saveState(); if (typeof renderContent === 'function') renderContent(); updateSummary(); },
+  open(){ openOrderModal(); },
+  show(pid){ const k = this._k(pid); if (!k) return; const s = k.split(':')[0]; if (s !== state.activeSection) { state.activeSection = s; state.activeSub = 'all'; renderAll(); } }
+};
 function ndmLogOrder(why){
-  try { const m = {}; getOrderLines().forEach(l => { m[l.key] = l.qty; }); window.kmLogOrder(state.branchId || '', 'namdaemun', m, why); } catch(e){ console.warn('[ndm] order log', e); }
+  try { const m = {}, c = {}; getOrderLines().forEach(l => { m[l.key] = l.qty; c[l.key] = String(l.item.plu || l.item.en); }); window.kmLogOrder(state.branchId || '', 'namdaemun', m, why, c); } catch(e){ console.warn('[ndm] order log', e); }
 }
 function sendEmail() {
   const lines = getOrderLines();
@@ -1852,7 +1861,7 @@ document.getElementById("excelBtn").addEventListener("click", () => {
   downloadCSV();
   showToast("CSV downloaded / CSV 다운로드 완료");
 });
-document.getElementById("emailBtn").addEventListener("click", sendEmail);
+document.getElementById("emailBtn").addEventListener("click", () => window.kmRecs && window.kmRecs.beforeSend ? window.kmRecs.beforeSend(sendEmail) : sendEmail());
 document.getElementById("clearBtn").addEventListener("click", () => {
   const b = state.branchId ? BRANCH_BY_ID[state.branchId] : null;
   const label = b ? `${b.en} / ${b.ko}` : "this branch / 현재 지점";

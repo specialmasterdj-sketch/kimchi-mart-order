@@ -16,17 +16,27 @@
   function hk(c) { return 'c' + String(c).replace(/\D/g, ''); }          // 목록 빼기(top1000Hide) 열쇠
   function ek(s) { return String(s).replace(/[.#$\[\]\/]/g, '_'); }      // ordRecent · 메모 열쇠
 
+  /* 연결표 거꾸로: 품목 → [벤더, 품번] 전부. 2026-12-21 사장님 "해당 제품을 취급하는 모든 밴더들의 오더센터로 연결"
+       map.vendors {벤더:{품번:품목}} + map.more {벤더:{품번:[품목…]}} (한 품번이 낱개·묶음처럼 매장 상품 여럿을 채울 때)
+       map.same {바코드숫자:품목} = 끝자리만 다른 같은 상품 (하나로 본다) */
+  function revOf(map) {
+    if (map._rev) return map._rev;
+    var rev = {}, put = function (i, v, p) { (rev[i] = rev[i] || []).push([v, p]); };
+    Object.keys(map.vendors || {}).forEach(function (v) { var m = map.vendors[v]; Object.keys(m).forEach(function (p) { put(m[p], v, p); }); });
+    Object.keys(map.more || {}).forEach(function (v) { var m = map.more[v]; Object.keys(m).forEach(function (p) { m[p].forEach(function (i) { put(i, v, p); }); }); });
+    try { Object.defineProperty(map, '_rev', { value: rev }); } catch (e) {}
+    return rev;
+  }
+  function itemsOf(map, v, p) { var a = ((map.vendors || {})[v] || {})[p], b = ((map.more || {})[v] || {})[p] || []; return a ? [a].concat(b) : b; }
+  function sameOf(map, i) { return (map.same || {})[String(i).slice(1)] || i; }
+
   /* d = { map, store, counts, ordered, list(top1000/<지점>.json), adds, hide, alc, info, route, now }
      → { rows:[{v,pid,item,s,ts,q,nm,code,nolink,ov,w}], st:Map(item→{s,ts,q}), codes:{item:[코드]} } */
   function compute(d) {
     var now = d.now || Date.now(), map = d.map || {}, vendors = map.vendors || {}, names = map.names || {}, counts = d.counts || {}, ordered = d.ordered || {}, hide = d.hide || {};
-    var rev = map._rev;
-    if (!rev) {
-      rev = {}; Object.keys(vendors).forEach(function (v) { Object.keys(vendors[v]).forEach(function (p) { var i = vendors[v][p]; (rev[i] = rev[i] || []).push([v, p]); }); });
-      try { Object.defineProperty(map, '_rev', { value: rev }); } catch (e) {}
-    }
+    var rev = revOf(map);
     var inv = {}; Object.keys(map.codes || {}).forEach(function (i) { var c = map.codes[i][d.store]; if (c != null) inv[c] = i; });
-    function itemOf(code) { if (inv[code]) return inv[code]; var i = 'c' + dig(code); return rev[i] ? i : ''; }
+    function itemOf(code) { var i = sameOf(map, inv[code] || 'c' + dig(code)); return (inv[code] || L[code]) && rev[i] ? i : ''; }   // 지점 목록에 없는 상품은 연결만 되어 있어도 띄우지 않는다
 
     // 이 지점 Must-Stock 목록 (km-must-stock.js 와 같은 규칙) — 연결 안 된 품목은 이 목록에 있는 것만
     var L = {}, seen = {}, days = (d.list && +d.list.days) || 90;
@@ -64,23 +74,29 @@
       st.set(iid, { s: a < WAIT ? 'wait' : a < 2 * WAIT ? 'late' : low ? 'low' : 'out', ts: last ? +last.ts : 0, q: last ? last.q || 0 : 0 });
     });
 
-    var rows = [];
-    Object.keys(vendors).forEach(function (v) { Object.keys(vendors[v]).forEach(function (p) {
-      var i = vendors[v][p], x = st.get(i); if (x) rows.push({ v: v, pid: p, item: i, s: x.s, ts: x.ts, q: x.q, nm: names[i] || ['', ''], code: best[i].code, was: wasOf(best[i].c) });
-    }); });
+    // 품목 하나 → 취급하는 모든 벤더에 한 줄씩. dup = 같은 품목을 파는 다른 벤더 (중복 아이템 — 한 곳에서 주문하면 st 가 바뀌어 전부 사라진다)
+    var rows = [], at = {}, RANK = { out: 3, low: 2, late: 1, wait: 0 };
+    st.forEach(function (x, i) {
+      var vs = []; (rev[i] || []).forEach(function (r) { if (vs.indexOf(r[0]) < 0) vs.push(r[0]); });
+      (rev[i] || []).forEach(function (r) {
+        var k = r[0] + '::' + r[1], y = { v: r[0], pid: r[1], item: i, s: x.s, ts: x.ts, q: x.q, nm: (L[best[i].code] || {}).n ? [L[best[i].code].n, (names[i] || [])[1] || ''] : names[i] || ['', ''], code: best[i].code, was: wasOf(best[i].c), dup: vs.filter(function (z) { return z !== r[0]; }) };
+        if (at[k] === undefined) { at[k] = rows.length; rows.push(y); }
+        else if (RANK[y.s] > RANK[rows[at[k]].s]) rows[at[k]] = y;   // 낱개·묶음이 한 품번을 쓰면 더 급한 쪽으로 한 줄만
+      });
+    });
     var info = d.info || {}, I = info.i || {}, vn = info.vn || [], ov = info.ov || {}, route = d.route || {};
     un.forEach(function (u) {
       var l = L[u.code], m = I[dig(u.code)] || [], w = ((route[hk(u.code)] || route['c' + dig(u.code)]) || {}).w || '';
       var pv = String(w || l.v || (m[0] >= 0 ? vn[m[0]] : '') || '').trim(), PV = pv.toUpperCase();
-      rows.push({ v: pv ? 'pos:' + (w ? pv : PV) : '_none', pid: u.code, item: 'u' + u.code, s: u.s, ts: u.ts, q: 0, nm: [l.n, ''], code: u.code, was: wasOf(counts[u.code]), nolink: 1, ov: ov[PV] || '', w: w, img: m[1] || '' });
+      rows.push({ v: !w && ov[PV] ? ov[PV] : pv ? 'pos:' + (w ? pv : PV) : '_none', pid: u.code, item: 'u' + u.code, s: u.s, ts: u.ts, q: 0, nm: [l.n, ''], code: u.code, was: wasOf(counts[u.code]), nolink: 1, ov: ov[PV] || '', w: w, img: m[1] || '' });
     });
     return { rows: rows, st: st, codes: codes };
   }
 
   /* 주문한 벤더 품번들 → Must-Stock 화면에서 ❌ 로 남아 있는 코드 (🛒 로 바꿀 것) */
   function toOrder(d, res, vendor, ids) {
-    var m = ((d.map || {}).vendors || {})[vendor] || {}, now = d.now || Date.now(), out = [];
-    (ids || []).forEach(function (id) { ((res && res.codes[m[id]]) || []).forEach(function (c) { var x = (d.counts || {})[c]; if (x && (x.k === 'none' || x.k === 'low') && now - (+x.kts || 0) < WAIT && out.indexOf(c) < 0) out.push(c); }); });
+    var now = d.now || Date.now(), out = [];
+    (ids || []).forEach(function (id) { itemsOf(d.map || {}, vendor, id).forEach(function (i) { ((res && res.codes[i]) || []).forEach(function (c) { var x = (d.counts || {})[c]; if (x && (x.k === 'none' || x.k === 'low') && now - (+x.kts || 0) < WAIT && out.indexOf(c) < 0) out.push(c); }); }); });
     return out;
   }
   /* 🛒 로 바꿀 때 주문 직전 매대 상태를 남긴다 — 비어 있었으면(none) ✅ 있음 = 입고, 남아 있었으면(low·have) 한 번 묻는다 */
@@ -115,11 +131,24 @@
     Object.keys(g).forEach(function (t) { if (g[t].length < 5) return; old += g[t].length; g[t].forEach(function (p) { ids[p] = +t; }); if (g[t].length > top) { top = g[t].length; ts = +t; } });
     return { n: ks.length, old: old, ts: ts, ids: ids };
   }
+  /* 이 상품 코드의 벤더들 [[벤더, 품번]…] — Must-Stock Items 화면·주문 기록 확인용 */
+  function vendorsOf(map, code) { return revOf(map)[sameOf(map, 'c' + dig(code))] || []; }
+  /* 주문을 보내기 직전: 이 벤더에서 살 수 있는데 장바구니에 없는 Must-Stock 부족 품목.
+     must = 이 벤더에서 사던 것(또는 여기서만 파는 것) · also = 다른 벤더에서 주로 사는 중복 아이템. other(x) = 다른 벤더 장바구니에 이미 있음 */
+  function missing(rows, v, main, has, other) {
+    var a = [], b = [], got = {};
+    (rows || []).forEach(function (x) { if (x.v === v && has(x.pid)) got[x.item] = 1; });
+    (rows || []).forEach(function (x) {
+      if (x.v !== v || x.nolink || (x.s !== 'out' && x.s !== 'low') || got[x.item] || (other && other(x))) return;
+      got[x.item] = 1; (!main[x.item] || main[x.item].v === v ? a : b).push(x);
+    });
+    return { must: a, also: b };
+  }
   function vendorLabel(v, names, lang) {
     if (v === '_none') return ({ ko: '📍 벤더 지정 필요', es: '📍 Falta indicar proveedor' })[lang] || '📍 Vendor needed';
     if (v.indexOf('pos:') === 0) return v.slice(4) + ' · ' + (({ ko: '품번 연결 안 됨', es: 'sin código enlazado' })[lang] || 'code not linked');
     return (names && names[v]) || v;
   }
-  var api = { compute: compute, toOrder: toOrder, wasOf: wasOf, plan: plan, mainVendor: mainVendor, leftover: leftover, vendorLabel: vendorLabel, dig: dig };
+  var api = { compute: compute, toOrder: toOrder, wasOf: wasOf, plan: plan, mainVendor: mainVendor, leftover: leftover, vendorsOf: vendorsOf, itemsOf: itemsOf, missing: missing, vendorLabel: vendorLabel, dig: dig };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.kmMustLink = api;
 })(typeof window !== 'undefined' ? window : this);

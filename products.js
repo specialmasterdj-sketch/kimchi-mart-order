@@ -3005,6 +3005,11 @@ const VENDORS = {
       { id: "03428", brand: "", name: "ZOJIRUSHI RICE COOKER / WARMER NYC-36ST 20CUP 3.", nameKr: "", size: "", category: "nonfood", avgQty: 0, price: 0, image: "images/jfc/03428.jpg" },
       { id: "61868", brand: "", name: "ZOJIRUSHI RICE COOKER /WARMER NS-RPC18 HM METALL", nameKr: "", size: "", category: "nonfood", avgQty: 0, price: 0, image: "images/jfc/61868.jpg" },
       { id: "28862", brand: "", name: "ZOJIRUSHI VE HYBRID BOIL/WAMR CVDCC40XT", nameKr: "", size: "4L 4 PC", category: "nonfood", avgQty: 0, price: 0, image: "images/jfc/28862.jpg" },
+      { id: "30636", brand: "", name: "JB SUSHI RICE TOPPING", nameKr: "", size: "20/3.17 OZ", category: "oil", avgQty: 0, price: 58.0, image: "images/jfc/30636.jpg" },   // 2026-12-21 헐리우드 인보이스 96-1124494
+      { id: "31000", brand: "", name: "JB UMAMI CHILI CRISP", nameKr: "", size: "12/3.88 OZ", category: "oil", avgQty: 0, price: 45.6, image: "images/jfc/31000.jpg" },   // 2026-12-21 헐리우드 인보이스 96-1124494
+      { id: "32365", brand: "", name: "SANKO YUKI ORIGINAL", nameKr: "", size: "8/3.60 OZ", category: "confec", avgQty: 0, price: 24.0, image: "images/jfc/32365.jpg" },   // 2026-12-21 헐리우드 인보이스 96-1124494
+      { id: "32366", brand: "", name: "SANKO YUKI BROWN SUGAR", nameKr: "", size: "8/2.92 OZ", category: "confec", avgQty: 0, price: 24.0, image: "images/jfc/32366.jpg" },   // 2026-12-21 헐리우드 인보이스 96-1124494
+      { id: "31442", brand: "", name: "AMANOYA ONEPIECE PETIT KABUKIAGE", nameKr: "", size: "15/0.81 OZ", category: "confec", avgQty: 0, price: 15.0, image: "images/jfc/31442.jpg" },   // 2026-12-21 헐리우드 인보이스 96-1124494
     ]
   },
   eastland: {

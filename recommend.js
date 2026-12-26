@@ -152,6 +152,24 @@ window.kmUnit = function(u){
   let __t5LastLang = '';
   if (typeof setInterval === 'function') setInterval(() => { const l = t5Lang(); if (l !== __t5LastLang) { __t5LastLang = l; try { t5Panel(); } catch(e){} } }, 1500);
   function t5Day(off){ return new Date(Date.now() - off * 86400000).toLocaleDateString('en-CA', { timeZone:'America/New_York' }); }
+  /* 🔒 2026-12-25 사장님 "무조건 보안이 생명이야" — 판매량 목록은 공개 파일이 아니라 로그인한 직원만 읽는 곳(catalog/planogramStd)에 있다.
+       filesV/<이름> = 버전, files/<이름> = { v, s:JSON 글 }. 같은 버전은 이 기기에 둔 것을 쓴다 (kfood-guide/km-pdata.js 와 같은 상자). */
+  function t5Get(path, n){
+    return new Promise((ok, no) => {
+      let off = null, done = false;
+      const end = f => x => { if (done) return; done = true; setTimeout(() => { try { off && off(); } catch(e){} }, 0); f(x); };
+      off = state.fbOps.onValue(state.fbOps.ref(state.db, 'catalog/planogramStd/' + path), end(s => ok(s.val())), end(no));
+    }).catch(e => { if (!(n > 0)) throw e; return new Promise(r => setTimeout(r, 1500)).then(() => t5Get(path, n - 1)); });   // 로그인 토큰이 늦게 붙으면 다시
+  }
+  async function t5Staff(name){
+    const v = await t5Get('filesV/' + name, 8); if (!v) return null;
+    const key = 'https://specialmasterdj-sketch.github.io/kfood-guide/__pdata/' + name + '?v=' + encodeURIComponent(v);
+    let box = null; try { box = await caches.open('km-pdata-v1'); const hit = await box.match(key); if (hit) return await hit.json(); } catch(e){}
+    const o = await t5Get('files/' + name, 2); if (!o || typeof o.s !== 'string') return null;
+    const j = JSON.parse(o.s);
+    if (box && o.v === v) try { for (const q of await box.keys()) if (q.url.indexOf('/__pdata/' + name + '?') > 0) await box.delete(q); await box.put(key, new Response(o.s, { headers: { 'Content-Type': 'application/json' } })); } catch(e){}
+    return j;
+  }
   function t5Start(){
     if (!T5.map) {
       T5.map = {};
@@ -174,7 +192,7 @@ window.kmUnit = function(u){
     }
     /* 2026-12-06 사장님: "탑 500이 아니라 탑 1000으로" — 기준을 Top 1000 재고 점검(kfood-guide top500.html)으로.
          inventory/top500/<지점>/<원래코드> = { qty, ts }   (Top 1000 화면이 저장하는 개수)
-         kfood-guide/top1000/<지점>.json      = 판매량(qty)·기간(days) → 안전재고 = max(round(일평균×3), 2)
+         직원 저장소 top1000-<지점>            = 판매량(qty)·기간(days) → 안전재고 = max(round(일평균×3), 2)
        Top 1000 화면과 같은 규칙: 개수 < 안전재고/2 = 🔴 긴급 → 여기서 '없음'. 14일 넘게 다시 안 센 기록은 쓰지 않는다. */
     const store = ({ LAS_OLAS:'LASOLAS', PEMBROKE:'PEMBROKE_PINES' })[state.branch] || (T5_STORE[state.branch] ? state.branch : '');
     const key = store + '|' + t5Day(0);
@@ -186,11 +204,9 @@ window.kmUnit = function(u){
     const { ref, onValue } = state.fbOps;
     let ordered = {}, counts = {}, sales = null, adds = {}, hide = {}, route = {}, alc = null, info = null, infoAsked = false;
     T5.ordered = null;
-    fetch('https://specialmasterdj-sketch.github.io/kfood-guide/top1000/' + store + '.json?d=' + t5Day(0))
-      .then(r => r.ok ? r.json() : null).then(j => { if (j && j.items) { sales = { days: +j.days || 90, q: {} }; T5.rank = {}; T5.store = store; j.items.forEach(it => { sales.q[it.code] = +it.qty || 0; T5.rank[it.code] = +it.rank || 0; }); sales.list = j; recompute(); } })
+    t5Staff('top1000-' + store).then(j => { if (j && j.items) { sales = { days: +j.days || 90, q: {} }; T5.rank = {}; T5.store = store; j.items.forEach(it => { sales.q[it.code] = +it.qty || 0; T5.rank[it.code] = +it.rank || 0; }); sales.list = j; recompute(); } })
       .catch(() => {});
-    fetch('https://specialmasterdj-sketch.github.io/kfood-guide/top1000/alcohol.json?v=20261215')
-      .then(r => r.ok ? r.json() : null).then(j => { alc = j; recompute(); }).catch(() => {});
+    t5Staff('top1000-alcohol').then(j => { alc = j; recompute(); }).catch(() => {});
     const recompute = () => {
       /* 🏆 2026-12-18 사장님 "1단계 시작" — 계산은 must-link.js 한 곳에서 (지점 현황판 vendor-order-center.html 과 같은 코드).
            벤더 품번이 연결되지 않은 ❌ 도 POS 거래처별로 빠짐없이 나온다. ⏳ 오더 뒤 1주일 🟡, 2주까지 🟠, 그 뒤 🔴. */

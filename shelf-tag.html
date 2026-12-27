@@ -90,8 +90,10 @@ label{display:block;font-size:12px;font-weight:700;color:var(--mu);margin:9px 0 
     <div class="photoBtns">
       <button class="cam" id="bCam">📷 <span data-t="take"></span></button>
       <button id="bFile">🖼️ <span data-t="pick"></span></button>
+      <button class="x" id="bCut" title="remove background" style="color:inherit">✂️</button>
       <button class="x" id="bNoPhoto" title="remove photo">✕</button>
     </div>
+    <div class="hint" id="pstat"></div>
     <input type="file" id="inCam" accept="image/*" capture="environment" hidden>
     <input type="file" id="inFile" accept="image/*" hidden>
     <canvas id="one" width="726" height="460"></canvas>
@@ -172,6 +174,14 @@ const T = {
   delQ:{en:'Delete this tag?',es:'¿Borrar esta etiqueta?',ko:'이 가격표를 지울까요?'},
   syncOff:{en:' · this device only',es:' · solo este dispositivo',ko:' · 이 기기에만 저장'},
   syncOn:{en:' · shared with this store’s devices',es:' · compartido con la tienda',ko:' · 같은 지점 기기와 함께 봄'},
+  phLook:{en:'Looking for a photo in the Order App…',es:'Buscando foto en la app de pedidos…',ko:'오더앱에서 사진 찾는 중…'},
+  phFound:{en:'✓ Photo from the Order App — check it is the right product',es:'✓ Foto de la app de pedidos — revisa que sea el producto correcto',ko:'✓ 오더앱 사진을 가져왔습니다 — 맞는 제품인지 확인해 주세요'},
+  phNone:{en:'No photo in the Order App — tap 📷 Take photo',es:'Sin foto en la app de pedidos — toca 📷 Tomar foto',ko:'오더앱에 사진이 없습니다 — 📷 사진 찍기를 눌러 주세요'},
+  cutRun:{en:'✂️ Removing the background… %p',es:'✂️ Quitando el fondo… %p',ko:'✂️ 배경 지우는 중… %p'},
+  cutFirst:{en:'✂️ Getting the background remover ready (first time takes about a minute)… %p',es:'✂️ Preparando el quitafondos (la primera vez tarda un minuto)… %p',ko:'✂️ 배경 지우기 준비 중 (처음 한 번은 1분쯤 걸립니다)… %p'},
+  cutOk:{en:'✓ Background removed',es:'✓ Fondo quitado',ko:'✓ 배경을 지웠습니다'},
+  cutFail:{en:'Could not remove the background — the photo is used as it is',es:'No se pudo quitar el fondo — se usa la foto tal cual',ko:'배경을 지우지 못했습니다 — 사진을 그대로 씁니다'},
+  cutNeed:{en:'Add a photo first',es:'Primero agrega una foto',ko:'먼저 사진을 넣어 주세요'},
   photoFail:{en:'Could not read that photo',es:'No se pudo leer la foto',ko:'사진을 읽지 못했습니다'}
 };
 let LANG = (()=>{ try{ const v=localStorage.getItem('kimchi_lang'); return ['en','es','ko'].includes(v)?v:'en'; }catch(e){ return 'en'; } })();
@@ -310,7 +320,7 @@ function tapPage(ev,d){ const cv=ev.currentTarget, r=cv.getBoundingClientRect(),
   const xi=(ev.clientX-r.left)/r.width*P.w, yi=(ev.clientY-r.top)/r.height*P.h, col=Math.floor((xi-L.m)/L.cw), row=Math.floor((yi-L.m)/L.th);
   if(col<0||col>2||row<0||row>2) return; const tg=tags[(+d.dataset.p)*9+row*3+col]; if(tg) startEdit(tg.id); }
 
-function clearForm(){ editId=null; draftImg=''; $('fBrand').value=''; $('fName').value=''; $('fPrice').value=''; $('fName').dataset.code=''; paint(); drawOne(); }
+function clearForm(){ editId=null; draftImg=''; photoTok++; pstat(''); $('fBrand').value=''; $('fName').value=''; $('fPrice').value=''; $('fName').dataset.code=''; paint(); drawOne(); }
 function startEdit(id){ const tg=tags.find(v=>v.id===id); if(!tg) return; editId=id; draftImg=tg.img||''; $('fBrand').value=tg.brand||''; $('fName').value=tg.name||''; $('fPrice').value=tg.price||''; $('fName').dataset.code=tg.code||'';
   paint(); drawOne(); $('formCard').scrollIntoView({behavior:'smooth',block:'start'}); }
 function addOrSave(){
@@ -323,17 +333,82 @@ function addOrSave(){
 }
 function changed(){ render(); saveLocal(); pushRemote(); }
 
-/* ───────── 사진 ───────── */
-function shrink(file, max, q){ return new Promise((res,rej)=>{ const url=URL.createObjectURL(file), i=new Image();
-  i.onload=()=>{ const k=Math.min(1,max/Math.max(i.width,i.height)), cv=document.createElement('canvas'); cv.width=Math.round(i.width*k); cv.height=Math.round(i.height*k);
-    const c=cv.getContext('2d'); c.fillStyle='#fff'; c.fillRect(0,0,cv.width,cv.height); c.drawImage(i,0,0,cv.width,cv.height); URL.revokeObjectURL(url); res(cv.toDataURL('image/jpeg',q)); };
-  i.onerror=()=>{ URL.revokeObjectURL(url); rej(new Error('img')); }; i.src=url; }); }
-async function gotPhoto(ev){ const f=ev.target.files&&ev.target.files[0]; ev.target.value=''; if(!f) return;
-  try{ draftImg=await shrink(f,520,0.82); drawOne(); }catch(e){ toast(t('photoFail'),'err'); } }
+/* ───────── 사진 ─────────
+   ① 오더앱 사진 먼저: 직원이 오더앱에 올린 사진(productImages) → 벤더 카탈로그 사진(vendor_images.json)
+   ② 없으면 직접 찍고, 찍은 사진은 배경을 지워 상품만 남긴다 (가격표 생성기와 같은 배경 제거 도구)
+   가격표 바탕이 흰색이라, 배경을 지운 사진은 흰 바탕 JPEG 로 저장한다 (용량이 작아 기기끼리 같이 보기에 좋다). */
+function pstat(m){ $('pstat').textContent=m||''; }
+function toCanvas(src, max){ return new Promise((res,rej)=>{ const url=typeof src==='string'?src:URL.createObjectURL(src), i=new Image();
+  i.onload=()=>{ const k=Math.min(1,max/Math.max(i.width,i.height)), cv=document.createElement('canvas'); cv.width=Math.max(1,Math.round(i.width*k)); cv.height=Math.max(1,Math.round(i.height*k));
+    const c=cv.getContext('2d'); c.fillStyle='#fff'; c.fillRect(0,0,cv.width,cv.height); c.drawImage(i,0,0,cv.width,cv.height); if(typeof src!=='string') URL.revokeObjectURL(url); res(cv); };
+  i.onerror=()=>{ if(typeof src!=='string') URL.revokeObjectURL(url); rej(new Error('img')); }; i.src=url; }); }
+const shrink=(src,max,q)=>toCanvas(src,max).then(cv=>cv.toDataURL('image/jpeg',q));
+const cvBlob=(cv,q)=>new Promise(res=>cv.toBlob(res,'image/jpeg',q));
+
+/* 배경 지우기 */
+/* 🚀 1.4.5(가격표 생성기가 쓰는 판)는 PC 에서도 한 장에 50초가 넘게 걸려 매대에서 쓸 수 없었다. 1.7.0 + 그래픽 가속(WebGPU)은 첫 장 20초쯤(도구 내려받기), 그다음부터 2초 안팎.
+   그래픽 가속이 없는 기기는 느린 방식(cpu)으로 돌린다 — 사진은 먼저 그대로 들어가고, 끝나면 바뀐다. */
+let bgLib=null, bgOn=null, bgReady=false, bgDev=(navigator.gpu?'gpu':'cpu'), bgQ=Promise.resolve();
+function bgLoad(){ return bgLib||(bgLib=import('https://esm.sh/@imgly/background-removal@1.7.0').catch(e=>{ bgLib=null; throw e; })); }
+/* 이 도구는 처음 넘긴 progress 함수를 계속 붙들고 있으므로, 늘 같은 함수를 넘기고 그 안에서 지금 할 일(bgOn)을 부른다. 아무것도 돌려주면 안 된다. */
+function bgProgress(k,c,t){ try{ if(bgOn) bgOn(k,c,t); }catch(e){} }
+async function cutout(blob, onp){
+  const mod=await bgLoad(); bgOn=onp;
+  let out; try{
+    try{ out=await mod.removeBackground(blob,{model:'isnet_fp16',device:bgDev,progress:bgProgress}); }
+    catch(e){ if(bgDev!=='gpu') throw e; console.warn('[cutout] gpu failed → cpu',e); bgDev='cpu'; out=await mod.removeBackground(blob,{model:'isnet_fp16',device:'cpu',progress:bgProgress}); }
+  } finally { bgOn=null; }
+  bgReady=true;
+  // 투명한 가장자리를 잘라 상품이 칸을 꽉 채우게 하고, 흰 바탕에 얹는다
+  const bm=await createImageBitmap(out), a=document.createElement('canvas'); a.width=bm.width; a.height=bm.height; const ac=a.getContext('2d'); ac.drawImage(bm,0,0);
+  const d=ac.getImageData(0,0,a.width,a.height).data; let x0=a.width,y0=a.height,x1=-1,y1=-1,n=0;
+  for(let y=0;y<a.height;y++) for(let x=0;x<a.width;x++) if(d[(y*a.width+x)*4+3]>40){ n++; if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; }
+  if(x1<0||n<a.width*a.height*0.02) throw new Error('nothing left');     // 상품까지 다 지워졌으면 실패로 본다
+  const pad=Math.round(Math.max(x1-x0,y1-y0)*0.03), sx=Math.max(0,x0-pad), sy=Math.max(0,y0-pad), sw=Math.min(a.width,x1+pad+1)-sx, sh=Math.min(a.height,y1+pad+1)-sy;
+  const k=Math.min(1,520/Math.max(sw,sh)), o=document.createElement('canvas'); o.width=Math.round(sw*k); o.height=Math.round(sh*k); const oc=o.getContext('2d');
+  oc.fillStyle='#fff'; oc.fillRect(0,0,o.width,o.height); oc.drawImage(a,sx,sy,sw,sh,0,0,o.width,o.height); return o.toDataURL('image/jpeg',0.88);
+}
+/* orig = 지금 들어가 있는 사진(dataURL). 끝났을 때 그 사진이 아직 입력 칸에 있으면 거기를, 이미 장에 추가했으면 그 가격표를 바꾼다. */
+async function runCut(orig){
+  if(!orig){ toast(t('cutNeed'),'err'); return; }
+  const pct=(k,c,tt)=>pstat(t(bgReady||!/fetch|download/.test(String(k))?'cutRun':'cutFirst',{p:tt?Math.round(c/tt*100)+'%':''}));
+  pstat(t(bgReady?'cutRun':'cutFirst',{p:''}));
+  try{ const cv=await toCanvas(orig,900), blob=await cvBlob(cv,0.92);
+    const job=bgQ.then(()=>cutout(blob,pct)); bgQ=job.catch(()=>0); const res=await job;      // 한 번에 한 장씩
+    if(draftImg===orig){ draftImg=res; drawOne(); } else { const tg=tags.find(x=>x.img===orig); if(tg){ tg.img=res; changed(); } }
+    pstat(t('cutOk'));
+  }catch(e){ console.warn('[cutout]',e); pstat(t('cutFail')); }
+}
+async function gotPhoto(ev){ const f=ev.target.files&&ev.target.files[0]; ev.target.value=''; if(!f) return; photoTok++;
+  try{ draftImg=await shrink(f,900,0.9); drawOne(); }catch(e){ toast(t('photoFail'),'err'); return; }
+  runCut(draftImg); }
+
+/* 오더앱 사진 찾기 */
+let VI=null, SP=null, photoTok=0;
+function loadPhotoIndex(){ return loadPhotoIndex.p||(loadPhotoIndex.p=Promise.all([
+  fetch('vendor_images.json').then(r=>r.ok?r.json():{}).catch(()=>({})).then(o=>{ VI=o||{}; }),
+  fetch(DB+'/productImages.json').then(r=>r.ok?r.json():{}).catch(()=>({})).then(o=>{ SP={}; for(const v in (o||{})) for(const k in (o[v]||{})){ const u=typeof o[v][k]==='string'?o[v][k]:(o[v][k]&&o[v][k].url); let id=k; try{ id=decodeURIComponent(k); }catch(e){} if(u) SP[id.toUpperCase()]={image:u,vendor:v}; } })])); }
+const VALIAS={hanmi:['WANG','HANMI'],wang:['WANG','HANMI'],rheebros:['RHEE','ASSI'],rhee_full:['RHEE','ASSI']};
+/* POS 의 VENDOR(납품 업체 이름)와 오더앱 벤더가 같은 곳인지 — 짧은 숫자 품번이 다른 벤더 것과 겹쳐 엉뚱한 사진이 붙는 것을 막는다 */
+function vendorOk(pv,key){ pv=String(pv||'').toUpperCase().replace(/[^A-Z]/g,''); if(!pv) return false; const K=String(key||'').toUpperCase();
+  const al=VALIAS[String(key||'').toLowerCase()]||K.split('_').filter(x=>x.length>=4).concat([K.replace(/[^A-Z]/g,'').slice(0,5)]); return al.some(a=>a&&a.length>=4&&pv.includes(a)); }
+function findPhoto(r){
+  for(const k of [r.VENDOR_CODE,r.ITEM_NUMBER]){ const up=String(k||'').trim().toUpperCase(); if(up.length<4) continue; const sp=SP&&SP[up]; if(sp&&vendorOk(r.VENDOR,sp.vendor)) return sp; }
+  for(const b of [r.FULL_BARCODE,r.CODE]){ const k=digits(b); if(k.length<10) continue; const z=k.replace(/^0+/,'');
+    for(const v of [k,z,k.slice(0,-1),z.slice(0,-1),'0'+k]){ const h=VI&&VI[v]; if(h) return h; } }
+  for(const k of [r.VENDOR_CODE,r.ITEM_NUMBER]){ const s=String(k||'').trim(); if(s.length<4) continue; const h=VI&&(VI[s]||VI[s.toUpperCase()]); if(h&&vendorOk(r.VENDOR,h.vendor)) return h; }
+  return null; }
+/* 우리 사이트에 있는 사진은 바로, 바깥 주소(직원이 올린 사진 보관소)는 그림 중계 서버(wsrv.nl)를 거쳐 받는다 — 바로 받으면 브라우저가 막아 PDF 에 못 넣는다 */
+async function fetchPhoto(hit){ const u=hit.image, url=/^https?:/.test(u)?'https://wsrv.nl/?url='+encodeURIComponent(u)+'&w=600&h=600&fit=inside&output=jpg&q=88':u;
+  const r=await fetch(url); if(!r.ok) throw new Error(r.status); const b=await r.blob(); if(!/^image\//.test(b.type)) throw new Error('type'); return shrink(b,520,0.88); }
+async function autoPhoto(r){ const my=++photoTok; pstat(t('phLook'));
+  try{ await loadPhotoIndex(); const hit=findPhoto(r); if(my!==photoTok) return; if(!hit){ pstat(t('phNone')); return; }
+    const data=await fetchPhoto(hit); if(my!==photoTok) return; if(!draftImg){ draftImg=data; drawOne(); } pstat(t('phFound'));
+  }catch(e){ if(my===photoTok) pstat(t('phNone')); } }
 
 /* ───────── POS 자료 ───────── */
 /* 🔒 원가(COST)·재고는 이 화면에 필요 없다 — 받자마자 버리고, 기기에도 저장하지 않는다 */
-const slim=r=>({NAME:r.NAME,PRICE:r.PRICE,CODE:r.CODE,FULL_BARCODE:r.FULL_BARCODE,ITEM_NUMBER:r.ITEM_NUMBER,VENDOR_CODE:r.VENDOR_CODE});
+const slim=r=>({NAME:r.NAME,VENDOR:r.VENDOR,PRICE:r.PRICE,CODE:r.CODE,FULL_BARCODE:r.FULL_BARCODE,ITEM_NUMBER:r.ITEM_NUMBER,VENDOR_CODE:r.VENDOR_CODE});
 const digits=s=>String(s||'').replace(/[^0-9]/g,'');
 async function loadPos(){
   pos=[]; posDate=''; if(!branch){ statPos(t('pickBranch')); return; }
@@ -354,7 +429,8 @@ function moveWord(toBrand){ const b=$('fBrand').value.trim().split(/\s+/).filter
 function pick(r){ const s=splitBrand(r); if(!editId){ draftImg=''; }
   $('fBrand').value=s.brand; $('fName').value=s.name; $('fPrice').value=(r.PRICE!==undefined&&r.PRICE!==null&&r.PRICE!=='')?String(r.PRICE).replace(/[^0-9.]/g,''):'';
   $('fName').dataset.code=r.FULL_BARCODE||r.CODE||''; $('res').innerHTML=''; $('q').value=''; drawOne();
-  if(!$('fPrice').value) $('fPrice').focus(); toast('✓ '+(r.NAME||''),'ok',1500); }
+  if(!$('fPrice').value) $('fPrice').focus(); toast('✓ '+(r.NAME||''),'ok',1500);
+  if(!draftImg) autoPhoto(r); else pstat(''); }
 function search(){ const q=$('q').value.trim().toLowerCase(), box=$('res'); if(q.length<2){ box.innerHTML=''; return; }
   const isNum=/^\d{4,}$/.test(q), tok=q.split(/\s+/); let m=[];
   for(const r of pos){ const nm=String(r.NAME||'').toLowerCase();
@@ -438,14 +514,14 @@ $('q').onkeydown=e=>{ if(e.key==='Enter'){ const v=$('q').value.trim(); if(/^\d{
 $('res').onclick=e=>{ const it=e.target.closest('.it'); if(it) pick($('res')._m[+it.dataset.i]); };
 ['fBrand','fName','fPrice'].forEach(id=>$(id).oninput=drawOne);
 $('fPrice').onkeydown=e=>{ if(e.key==='Enter') addOrSave(); };
-$('bCam').onclick=()=>$('inCam').click(); $('bFile').onclick=()=>$('inFile').click(); $('inCam').onchange=gotPhoto; $('inFile').onchange=gotPhoto;
+$('bCam').onclick=()=>{ bgLoad().catch(()=>0); $('inCam').click(); }; $('bCut').onclick=()=>runCut(draftImg); $('bFile').onclick=()=>$('inFile').click(); $('inCam').onchange=gotPhoto; $('inFile').onchange=gotPhoto;
 $('bToBrand').onclick=()=>moveWord(true); $('bToName').onclick=()=>moveWord(false);
-$('bNoPhoto').onclick=()=>{ draftImg=''; drawOne(); };
+$('bNoPhoto').onclick=()=>{ draftImg=''; photoTok++; pstat(''); drawOne(); };
 $('bAdd').onclick=addOrSave; $('bCancel').onclick=clearForm;
 $('bDel').onclick=()=>{ if(!editId||!confirm(t('delQ'))) return; tags=tags.filter(v=>v.id!==editId); clearForm(); changed(); };
 $('bClear').onclick=()=>{ if(!tags.length||!confirm(t('clearQ',{n:tags.length}))) return; tags=[]; clearForm(); changed(); };
 $('bPdf').onclick=makePdf;
-paint(); drawOne(); setBranch(branch);
+paint(); drawOne(); setBranch(branch); setTimeout(()=>loadPhotoIndex(),1500);
 </script>
 </body>
 </html>

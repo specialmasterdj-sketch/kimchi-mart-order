@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Shelf Tags — Kimchi Mart</title>
+<meta name="theme-color" content="#1a5c3a">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<!-- 🏷️ 2026-12-27 "매대에 다니면서 제품들 사진을 찍어서 바로바로 빨리빨리 만들어서 인쇄" — 사진 있는 매대 가격표 (가로 한 장에 9개).
+     바탕은 사장님이 캔바로 쓰던 양식 그대로: 주황 띠 + KIMCHI 로고 + 브랜드(빨강) + 이름(검정) + 가격(빨강), 맨 아래 남는 칸에는 지점 명함.
+     POS 자료는 가격표 생성기(price-tag-generator.html)와 같은 곳(products/<지점>)에서 읽는다. 원가 숫자는 쓰지 않는다. -->
+<script type="module" src="./fb-auth-fetch.js?v=1"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+@font-face{font-family:'Anton';src:url('shelf-tag/anton.woff') format('woff');font-display:block}
+:root{--g:#1a5c3a;--r:#e11d1d;--bg:#f6f4ee;--bd:#d9d5ca;--tx:#16140f;--mu:#6b675d}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 -apple-system,BlinkMacSystemFont,'Segoe UI','Malgun Gothic','Noto Sans KR',sans-serif}
+header{position:sticky;top:0;z-index:20;background:var(--g);color:#fff;display:flex;gap:8px;align-items:center;padding:8px 10px;flex-wrap:wrap}
+header h1{font-size:17px;margin:0 auto 0 0;font-weight:800;white-space:nowrap}
+header select{font:inherit;font-weight:700;padding:6px 8px;border-radius:8px;border:0;max-width:46vw}
+.lang{display:flex;background:rgba(0,0,0,.22);border-radius:8px;overflow:hidden}
+.lang button{background:transparent;border:0;color:#fff;font:700 12px inherit;padding:7px 9px;cursor:pointer}
+.lang button.on{background:#fff;color:var(--g)}
+main{max-width:1180px;margin:0 auto;padding:10px;display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){main{grid-template-columns:380px minmax(0,1fr);align-items:start}}
+.card{background:#fff;border:1px solid var(--bd);border-radius:14px;padding:12px}
+.card h2{font-size:13px;margin:0 0 8px;color:var(--mu);letter-spacing:.04em;text-transform:uppercase}
+button{font:inherit;cursor:pointer}
+.big{width:100%;border:0;border-radius:12px;padding:15px 10px;font-weight:800;font-size:17px;color:#fff;background:var(--g)}
+.big.red{background:var(--r)} .big.gray{background:#efece4;color:var(--tx);border:1px solid var(--bd)}
+.big:disabled{opacity:.45}
+.row{display:flex;gap:8px;margin-top:8px}
+.row>*{flex:1;min-width:0}
+input,textarea{font:inherit;width:100%;border:1px solid var(--bd);border-radius:10px;padding:11px 10px;background:#fff;color:var(--tx)}
+textarea{resize:none;height:66px;text-transform:uppercase} #fBrand{text-transform:uppercase}
+.brandRow{display:flex;gap:6px}.brandRow input{flex:1;min-width:0}.brandRow button{flex:0 0 46px;border:1px solid var(--bd);background:#efece4;border-radius:10px;font-weight:800;font-size:16px}
+.hint{font-size:11.5px;color:var(--mu);margin-top:3px}
+label{display:block;font-size:12px;font-weight:700;color:var(--mu);margin:9px 0 3px}
+#res{margin-top:6px;max-height:44vh;overflow:auto;border-radius:10px}
+#res .it{display:flex;gap:8px;align-items:center;padding:10px;border:1px solid var(--bd);border-radius:10px;margin-bottom:5px;background:#fff;cursor:pointer}
+#res .it b{flex:1;min-width:0;font-size:14px} #res .it small{display:block;color:var(--mu);font-weight:400}
+#res .it span{font-weight:800;color:var(--r);white-space:nowrap}
+#res .none{padding:12px;color:var(--mu);text-align:center;font-size:13px}
+#stat{font-size:12px;color:var(--mu);margin-top:6px;min-height:17px}
+#one{width:100%;border:1px dashed var(--bd);border-radius:8px;margin-top:10px;display:block;background:#fff}
+.photoBtns{display:flex;gap:8px}
+.photoBtns button{flex:1;border:1px solid var(--bd);background:#efece4;border-radius:10px;padding:12px 6px;font-weight:800}
+.photoBtns button.cam{background:#111;color:#fff;border-color:#111;flex:2}
+.photoBtns button.x{flex:0 0 46px;color:var(--r)}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+.bar .big{width:auto;flex:1;min-width:150px;padding:13px 10px}
+.bar select{font:inherit;padding:10px 8px;border-radius:10px;border:1px solid var(--bd);background:#fff}
+.bar .mini{border:1px solid var(--bd);background:#fff;border-radius:10px;padding:11px 12px;font-weight:700}
+.pg{margin-bottom:12px}
+.pg .cap{font-size:12px;color:var(--mu);font-weight:700;margin:0 2px 4px;display:flex;justify-content:space-between}
+.pg canvas{width:100%;display:block;border:1px solid var(--bd);border-radius:6px;background:#fff;cursor:pointer}
+#tip{font-size:12.5px;color:var(--mu);margin:2px 2px 10px}
+#scanBox{position:fixed;inset:0;z-index:60;background:#000;display:none;flex-direction:column}
+#scanBox video{flex:1;min-height:0;width:100%;object-fit:cover}
+#scanBox .aim{position:absolute;left:8%;right:8%;top:32%;height:22%;border:3px solid #fff;border-radius:14px;box-shadow:0 0 0 2000px rgba(0,0,0,.35);pointer-events:none}
+#scanBox .foot{background:#111;color:#fff;padding:12px;display:flex;flex-direction:column;gap:8px;padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+#scanHint{text-align:center;font-weight:700;font-size:14px}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#111;color:#fff;padding:11px 16px;border-radius:999px;font-weight:700;font-size:14px;z-index:90;display:none;max-width:92vw;text-align:center}
+#toast.err{background:var(--r)} #toast.ok{background:var(--g)}
+#busy{position:fixed;inset:0;background:rgba(255,255,255,.85);z-index:80;display:none;align-items:center;justify-content:center;font-weight:800;font-size:18px}
+</style>
+</head>
+<body>
+<header>
+  <h1>🏷️ <span data-t="title"></span></h1>
+  <select id="branch"></select>
+  <div class="lang"><button data-l="en">EN</button><button data-l="es">ES</button><button data-l="ko">KO</button></div>
+</header>
+<main>
+  <section class="card" id="formCard">
+    <h2 data-t="h_add"></h2>
+    <button class="big" id="bScan">📷 <span data-t="scan"></span></button>
+    <div class="row"><input id="q" inputmode="search" autocomplete="off" data-ph="q_ph"></div>
+    <div id="res"></div>
+    <div id="stat"></div>
+
+    <label data-t="l_brand"></label>
+    <div class="brandRow"><input id="fBrand" autocomplete="off" maxlength="30"><button id="bToName" title="move last brand word to the name">▼</button><button id="bToBrand" title="move first name word to the brand">▲</button></div>
+    <div class="hint" data-t="moveHint"></div>
+    <label data-t="l_name"></label><textarea id="fName" maxlength="70"></textarea>
+    <label data-t="l_price"></label><input id="fPrice" inputmode="decimal" autocomplete="off" maxlength="14" placeholder="6.99">
+    <label data-t="l_photo"></label>
+    <div class="photoBtns">
+      <button class="cam" id="bCam">📷 <span data-t="take"></span></button>
+      <button id="bFile">🖼️ <span data-t="pick"></span></button>
+      <button class="x" id="bNoPhoto" title="remove photo">✕</button>
+    </div>
+    <input type="file" id="inCam" accept="image/*" capture="environment" hidden>
+    <input type="file" id="inFile" accept="image/*" hidden>
+    <canvas id="one" width="726" height="460"></canvas>
+    <div class="row">
+      <button class="big" id="bAdd"></button>
+    </div>
+    <div class="row" id="editRow" style="display:none">
+      <button class="big gray" id="bCancel" data-t="cancel"></button>
+      <button class="big red" id="bDel" data-t="del"></button>
+    </div>
+  </section>
+
+  <section>
+    <div class="bar">
+      <button class="big red" id="bPdf">🖨️ <span data-t="pdf"></span></button>
+      <select id="paper"><option value="letter">Letter 8.5×11</option><option value="a4">A4</option></select>
+      <button class="mini" id="bClear">🗑️ <span data-t="clear"></span></button>
+    </div>
+    <div id="tip"></div>
+    <div id="pages"></div>
+  </section>
+</main>
+
+<div id="scanBox">
+  <video id="scanVideo" playsinline muted></video><div class="aim"></div>
+  <div class="foot">
+    <div id="scanHint"></div>
+    <div class="row" style="margin:0"><input id="scanType" inputmode="numeric" data-ph="type_ph"><button class="big" id="scanTypeGo" style="flex:0 0 90px;padding:10px">OK</button></div>
+    <button class="big gray" id="scanClose" data-t="close"></button>
+  </div>
+</div>
+<div id="toast"></div><div id="busy"></div>
+
+<script>
+'use strict';
+/* ───────── 말 (영어 · 스페인어 · 한글 순, 기본은 영어) ───────── */
+const T = {
+  title:{en:'Shelf Tags',es:'Etiquetas de Estante',ko:'매대 가격표'},
+  h_add:{en:'1 · Find the product',es:'1 · Busca el producto',ko:'1 · 제품 찾기'},
+  scan:{en:'Scan barcode',es:'Escanear código',ko:'바코드 스캔'},
+  q_ph:{en:'…or type a name / barcode',es:'…o escribe nombre / código',ko:'…또는 이름 / 바코드 입력'},
+  l_brand:{en:'Brand',es:'Marca',ko:'브랜드'},
+  moveHint:{en:'▲ ▼ move a word between brand and name',es:'▲ ▼ mueve una palabra entre marca y nombre',ko:'▲ ▼ 로 단어를 브랜드 ↔ 이름 사이에서 옮깁니다'},
+  l_name:{en:'Product name & size',es:'Nombre y tamaño',ko:'제품 이름·용량'},
+  l_price:{en:'Price',es:'Precio',ko:'가격'},
+  l_photo:{en:'Photo',es:'Foto',ko:'사진'},
+  take:{en:'Take photo',es:'Tomar foto',ko:'사진 찍기'},
+  pick:{en:'Album',es:'Álbum',ko:'앨범'},
+  add:{en:'＋ Add to sheet',es:'＋ Agregar a la hoja',ko:'＋ 장에 추가'},
+  save:{en:'✓ Save changes',es:'✓ Guardar cambios',ko:'✓ 고친 것 저장'},
+  cancel:{en:'Cancel',es:'Cancelar',ko:'취소'},
+  del:{en:'Delete tag',es:'Borrar etiqueta',ko:'이 가격표 삭제'},
+  pdf:{en:'Print (PDF)',es:'Imprimir (PDF)',ko:'인쇄 (PDF)'},
+  clear:{en:'Clear all',es:'Borrar todo',ko:'모두 지우기'},
+  close:{en:'Close',es:'Cerrar',ko:'닫기'},
+  type_ph:{en:'Type the barcode number',es:'Escribe el número del código',ko:'바코드 번호 직접 입력'},
+  scanHint:{en:'Put the barcode inside the box',es:'Pon el código dentro del cuadro',ko:'네모 안에 바코드를 맞춰 주세요'},
+  scanFail:{en:'Camera not available — type the number below',es:'Cámara no disponible — escribe el número abajo',ko:'카메라를 쓸 수 없습니다 — 아래에 번호를 입력해 주세요'},
+  tip:{en:'%n tags · %p page(s) · 9 per page. Tap a tag to fix or delete it. Print at 100% / Actual size, landscape.',
+       es:'%n etiquetas · %p página(s) · 9 por página. Toca una etiqueta para corregir o borrar. Imprime al 100% / Tamaño real, horizontal.',
+       ko:'가격표 %n개 · %p장 · 한 장에 9개. 가격표를 누르면 고치거나 지울 수 있습니다. 인쇄는 100% / 실제 크기, 가로로.'},
+  page:{en:'Page',es:'Página',ko:'쪽'},
+  need:{en:'Enter the name and price first',es:'Primero pon el nombre y el precio',ko:'이름과 가격을 먼저 넣어 주세요'},
+  added:{en:'Added ✓  (%n on the sheet)',es:'Agregada ✓  (%n en la hoja)',ko:'추가됨 ✓  (지금 %n개)'},
+  saved:{en:'Saved ✓',es:'Guardado ✓',ko:'저장됨 ✓'},
+  notPos:{en:'Not in POS: %s — type it in',es:'No está en POS: %s — escríbelo',ko:'POS에 없음: %s — 직접 입력해 주세요'},
+  none:{en:'No match',es:'Sin resultados',ko:'찾는 제품이 없습니다'},
+  pickBranch:{en:'Choose your store',es:'Elige tu tienda',ko:'지점을 골라 주세요'},
+  posLoading:{en:'Loading POS items…',es:'Cargando artículos POS…',ko:'POS 자료 불러오는 중…'},
+  posOk:{en:'POS %n items · %d',es:'POS %n artículos · %d',ko:'POS %n개 · %d'},
+  posOld:{en:'POS %n items · %d (saved copy)',es:'POS %n artículos · %d (copia guardada)',ko:'POS %n개 · %d (저장된 자료)'},
+  posFail:{en:'⚠ Could not load POS items — sign in to the Manager App first. You can still type tags by hand.',
+           es:'⚠ No se pudo cargar POS — inicia sesión en la app de gerentes. Puedes escribir a mano.',
+           ko:'⚠ POS 자료를 못 불러왔습니다 — 매니저 앱에 먼저 로그인해 주세요. 직접 입력은 됩니다.'},
+  empty:{en:'Nothing to print yet',es:'Aún no hay nada que imprimir',ko:'아직 인쇄할 가격표가 없습니다'},
+  making:{en:'Making the PDF…',es:'Creando el PDF…',ko:'PDF 만드는 중…'},
+  clearQ:{en:'Remove all %n tags from the sheet?',es:'¿Quitar las %n etiquetas de la hoja?',ko:'가격표 %n개를 모두 지울까요?'},
+  delQ:{en:'Delete this tag?',es:'¿Borrar esta etiqueta?',ko:'이 가격표를 지울까요?'},
+  syncOff:{en:' · this device only',es:' · solo este dispositivo',ko:' · 이 기기에만 저장'},
+  syncOn:{en:' · shared with this store’s devices',es:' · compartido con la tienda',ko:' · 같은 지점 기기와 함께 봄'},
+  photoFail:{en:'Could not read that photo',es:'No se pudo leer la foto',ko:'사진을 읽지 못했습니다'}
+};
+let LANG = (()=>{ try{ const v=localStorage.getItem('kimchi_lang'); return ['en','es','ko'].includes(v)?v:'en'; }catch(e){ return 'en'; } })();
+const t = (k,o)=>{ let s=(T[k]&&(T[k][LANG]||T[k].en))||k; if(o) for(const x in o) s=s.replace('%'+x,o[x]); return s; };
+const $ = id=>document.getElementById(id);
+
+const BRANCHES = [
+  {id:'HOLLYWOOD',     name:'Hollywood',       a1:'2420 N Dixie Hwy,',      a2:'Hollywood, FL 33020',       tel:'+1 754-210-7965'},
+  {id:'MIAMI',         name:'Miami',           a1:'15355 S Dixie Hwy,',     a2:'Miami, FL 33157',           tel:'+1 305-964-5083'},
+  {id:'PEMBROKE_PINES',name:'Pembroke Pines',  a1:'11230 Pines Blvd,',      a2:'Pembroke Pines, FL 33026',  tel:'+1 754-217-4919'},
+  {id:'CORAL_SPRINGS', name:'Coral Springs',   a1:'2693 N University Dr,',  a2:'Coral Springs, FL 33065',   tel:'+1 954-688-9437'},
+  {id:'LASOLAS',       name:'Fort Lauderdale', a1:'510 NW 7th Ave,',        a2:'Fort Lauderdale, FL 33311', tel:'+1 754-216-0106', show:'Las Olas'}
+];
+const CARD_IMG = { HOLLYWOOD:'shelf-tag/card-HOLLYWOOD.png' };   // 원래 쓰던 명함 그림이 있는 지점. 없는 지점은 같은 모양으로 그린다.
+const DB = 'https://kimchi-mart-order-default-rtdb.firebaseio.com';
+
+let branch = (()=>{ try{ const b=localStorage.getItem('km_branch'); return BRANCHES.some(x=>x.id===b)?b:''; }catch(e){ return ''; } })();
+let paper  = (()=>{ try{ return localStorage.getItem('km_shelftag_paper')==='a4'?'a4':'letter'; }catch(e){ return 'letter'; } })();
+let tags = [];            // {id, brand, name, price, code, img(dataURL|''), ts}
+let editId = null;
+let draftImg = '';
+let pos = [], posDate = '';
+const IMG = {};           // dataURL/주소 → Image
+
+/* ───────── 기기 안 저장소 (IndexedDB) ───────── */
+const idb = (()=>{ let p; const open=()=>p||(p=new Promise((res,rej)=>{ const r=indexedDB.open('km-shelf-tag',1); r.onupgradeneeded=()=>r.result.createObjectStore('kv'); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }));
+  return { get:k=>open().then(d=>new Promise(res=>{ const q=d.transaction('kv').objectStore('kv').get(k); q.onsuccess=()=>res(q.result); q.onerror=()=>res(undefined); })).catch(()=>undefined),
+           set:(k,v)=>open().then(d=>new Promise(res=>{ const x=d.transaction('kv','readwrite'); x.objectStore('kv').put(v,k); x.oncomplete=()=>res(true); x.onerror=()=>res(false); })).catch(()=>false) }; })();
+
+/* ───────── 알림 ───────── */
+let toastT; function toast(m,c,ms){ const e=$('toast'); e.textContent=m; e.className=c||''; e.style.display='block'; clearTimeout(toastT); toastT=setTimeout(()=>e.style.display='none',ms||2200); }
+
+/* ───────── 그림 그리기 ─────────
+   종이 한 장 = 가로 3칸 × (가격표 3줄 + 명함 1줄). 치수는 원래 쓰던 캔바 양식(Letter 가로)을 재서 맞췄다. */
+const PAPER = { letter:{w:11,h:8.5,fmt:[11,8.5]}, a4:{w:297/25.4,h:210/25.4,fmt:[297/25.4,210/25.4]} };
+const ORANGE='#FFBD59', RED='#FF0A0A', GREEN='#1f7a45';
+function layout(P){ const m=0.14, W=P.w-2*m, H=P.h-2*m, cw=W/3, th=H*0.272, ch=H-3*th; return {m,W,H,cw,th,ch}; }
+function loadImg(src){ if(!src) return Promise.resolve(null); if(IMG[src]) return Promise.resolve(IMG[src]);
+  return new Promise(res=>{ const i=new Image(); i.onload=()=>{ IMG[src]=i; res(i); }; i.onerror=()=>res(null); i.src=src; }); }
+const F = (px)=>`${px}px Anton, 'Arial Narrow', Impact, sans-serif`;
+function fitFont(c, text, max, start, min){ let s=start; c.font=F(s); while(s>min && c.measureText(text).width>max){ s-=Math.max(1,s*0.04); c.font=F(s); } return s; }
+function wrap(c, text, max){ const w=text.split(/\s+/).filter(Boolean), out=[]; let cur='';
+  for(const x of w){ const tr=cur?cur+' '+x:x; if(c.measureText(tr).width<=max||!cur) cur=tr; else { out.push(cur); cur=x; } } if(cur) out.push(cur); return out; }
+function priceText(p){ p=String(p||'').trim().toUpperCase(); if(!p) return ''; if(/^\d+(\.\d+)?$/.test(p)) return '$'+Number(p).toFixed(2);
+  if(/^\d/.test(p)) p=p.replace(/^(\d+\/)?(\d+(\.\d+)?)/,(m,a,b)=>(a||'')+'$'+(b.indexOf('.')<0&&a?b:Number(b).toFixed(2))); return p; }
+/* 가격표 한 칸. u = 1인치의 픽셀 수 */
+function drawTag(c, x, y, w, h, tg, u, logo){
+  const bw=0.035*u, band=0.47*u;
+  c.fillStyle='#fff'; c.fillRect(x,y,w,h);
+  c.fillStyle=ORANGE; c.fillRect(x,y,w,band);
+  if(logo){ const lh=0.36*u, lw=lh*logo.width/logo.height; c.drawImage(logo, x+0.10*u, y+(band-lh)/2+0.01*u, lw, lh); }
+  const has = tg && tg._im;
+  const tx0 = x + (has ? w*0.335 : w*0.30), tx1 = x+w-0.10*u, tw = tx1-tx0, tcx=(tx0+tx1)/2;
+  if(tg){
+    c.textAlign='center'; c.textBaseline='middle';
+    // 브랜드 (빨강 · 밑줄) — 주황 띠 안, 로고 오른쪽
+    const br=(tg.brand||'').toUpperCase().trim();
+    if(br){ const bx0=x+w*0.335, bmax=x+w-0.10*u-bx0, s=fitFont(c,br,bmax,0.31*u,0.16*u), cx=bx0+bmax/2, cy=y+band*0.50;
+      c.fillStyle=RED; c.fillText(br,cx,cy); const mw=c.measureText(br).width; c.fillRect(cx-mw/2, cy+s*0.50, mw, Math.max(2,s*0.075)); }
+    // 가격 (빨강 · 크게 · 오른쪽 아래)
+    const pr=priceText(tg.price); let pTop=y+h;
+    if(pr){ const ps=fitFont(c,pr,tw,0.92*u,0.3*u); c.fillStyle=RED; c.textAlign='right'; c.textBaseline='alphabetic';
+      c.fillText(pr, tx1, y+h-0.11*u); pTop = y+h-0.11*u-ps*0.86; }
+    // 이름 (검정 · 두 줄까지, 길면 줄여서 세 줄)
+    const nm=(tg.name||'').toUpperCase().replace(/\s+/g,' ').trim();
+    if(nm){ const top=y+band+0.05*u, room=Math.max(0.3*u,pTop-top-0.02*u); let s=0.33*u, lines;
+      for(;;){ c.font=F(s); lines=wrap(c,nm,tw); const wide=Math.max(...lines.map(l=>c.measureText(l).width));
+        if((lines.length*s*1.16<=room && wide<=tw && lines.length<=3) || s<=0.15*u) break; s*=0.94; }
+      c.fillStyle='#000'; c.textAlign='center'; c.textBaseline='middle';
+      lines.slice(0,4).forEach((l,i)=>c.fillText(l,tcx,top+s*0.6+i*s*1.16)); }
+    // 사진 (왼쪽 · 잘리지 않게)
+    if(has){ const bx=x+0.07*u, by=y+band+0.07*u, bW=w*0.335-0.11*u, bH=h-band-0.16*u, im=tg._im, k=Math.min(bW/im.width,bH/im.height), iw=im.width*k, ih=im.height*k;
+      c.drawImage(im, bx+(bW-iw)/2, by+(bH-ih)/2, iw, ih); }
+  }
+  c.lineWidth=bw*2; c.strokeStyle='#000'; c.strokeRect(x,y,w,h);
+}
+function rr(c,x,y,w,h,r){ c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); }
+function drawCard(c, x, y, w, h, u, logo, cardImg){
+  c.fillStyle='#fff'; c.fillRect(x,y,w,h);
+  const pad=0.08*u; let cw=w-2*pad, chh=h-2*pad; const ratio=720/368; if(cw/chh>ratio) cw=chh*ratio; else chh=cw/ratio;
+  const cx=x+(w-cw)/2, cy=y+(h-chh)/2;
+  if(cardImg){ c.drawImage(cardImg,cx,cy,cw,chh); return; }
+  const b=BRANCHES.find(v=>v.id===branch)||BRANCHES[0], lw=0.05*u;
+  rr(c,cx+lw/2,cy+lw/2,cw-lw,chh-lw,0.16*u); c.lineWidth=lw; c.strokeStyle='#FF7A00'; c.stroke();
+  if(logo){ const lh=chh*0.34, lW=lh*logo.width/logo.height; c.drawImage(logo, cx+(cw-lW)/2, cy+chh*0.09, lW, lh); }
+  c.fillStyle=GREEN; c.textAlign='center'; c.textBaseline='middle';
+  const nm=(b.name||'').toUpperCase().split('').join('\u2009 '); c.font=`800 ${chh*0.085}px 'Segoe UI',Arial,sans-serif`; c.fillText(nm, cx+cw/2, cy+chh*0.54);
+  const nw=c.measureText(nm).width; c.fillRect(cx+cw*0.12, cy+chh*0.54, cw/2-nw/2-cw*0.15, 2); c.fillRect(cx+cw/2+nw/2+cw*0.03, cy+chh*0.54, cw/2-nw/2-cw*0.15, 2);
+  c.font=`700 ${chh*0.082}px 'Segoe UI',Arial,sans-serif`; c.fillText(b.a1+' '+b.a2, cx+cw/2, cy+chh*0.71, cw*0.9);
+  c.fillText('☎ '+b.tel+'   ·   @kimchimartmiami', cx+cw/2, cy+chh*0.85, cw*0.9);
+}
+/* 한 장 전체를 canvas 에 그린다. dpi = 1인치의 픽셀 수 */
+async function drawPage(cv, list, dpi){
+  const P=PAPER[paper], L=layout(P), u=dpi; cv.width=Math.round(P.w*u); cv.height=Math.round(P.h*u);
+  const c=cv.getContext('2d'); c.fillStyle='#fff'; c.fillRect(0,0,cv.width,cv.height);
+  try{ await document.fonts.load(F(40)); }catch(e){}
+  const logo=await loadImg('shelf-tag/logo.png'), cardImg=CARD_IMG[branch]?await loadImg(CARD_IMG[branch]):null;
+  for(const tg of list) if(tg) tg._im = tg.img ? await loadImg(tg.img) : null;
+  for(let i=0;i<9;i++){ const col=i%3,row=(i-col)/3; drawTag(c,(L.m+col*L.cw)*u,(L.m+row*L.th)*u,L.cw*u,L.th*u,list[i]||null,u,logo); }
+  for(let col=0;col<3;col++) drawCard(c,(L.m+col*L.cw)*u,(L.m+3*L.th)*u,L.cw*u,L.ch*u,u,logo,cardImg);
+  c.lineWidth=0.035*u; c.strokeStyle='#000'; c.strokeRect((L.m-0.0175)*u,(L.m-0.0175)*u,(L.W+0.035)*u,(3*L.th+0.035)*u);   // 바깥 테두리도 안쪽 줄과 같은 굵기로
+}
+
+/* ───────── 화면 ───────── */
+function paint(){
+  document.documentElement.lang=LANG;
+  document.querySelectorAll('[data-t]').forEach(e=>e.textContent=t(e.dataset.t));
+  document.querySelectorAll('[data-ph]').forEach(e=>e.placeholder=t(e.dataset.ph));
+  document.querySelectorAll('.lang button').forEach(b=>b.classList.toggle('on',b.dataset.l===LANG));
+  $('bAdd').textContent = editId ? t('save') : t('add');
+  $('editRow').style.display = editId ? 'flex' : 'none';
+  $('branch').innerHTML = `<option value="">${t('pickBranch')}</option>` + BRANCHES.map(b=>`<option value="${b.id}">${b.show||b.name}</option>`).join('');
+  $('branch').value=branch; $('paper').value=paper; $('scanHint').textContent=t('scanHint');
+  statPos();
+}
+let syncState='';
+function statPos(msg){ if(msg!==undefined) statPos.m=msg; $('stat').textContent = statPos.m||''; }
+function drawOne(){ const cv=$('one'), u=200, P=PAPER[paper], L=layout(P); cv.width=Math.round(L.cw*u); cv.height=Math.round(L.th*u);
+  const tg={brand:$('fBrand').value,name:$('fName').value,price:$('fPrice').value,img:draftImg};
+  Promise.all([loadImg('shelf-tag/logo.png'), draftImg?loadImg(draftImg):null, document.fonts.load(F(40)).catch(()=>0)]).then(([logo,im])=>{ tg._im=im; const c=cv.getContext('2d'); drawTag(c,0,0,cv.width,cv.height,tg,u,logo); }); }
+let renderN=0;
+async function render(){
+  const my=++renderN, n=tags.length, pages=Math.max(1,Math.ceil(n/9));
+  $('tip').textContent = t('tip',{n,p:pages}) + (branch ? (syncState==='on'?t('syncOn'):syncState==='off'?t('syncOff'):'') : '');
+  const box=$('pages'); while(box.children.length>pages) box.lastChild.remove();
+  for(let p=0;p<pages;p++){
+    let d=box.children[p]; if(!d){ d=document.createElement('div'); d.className='pg'; d.innerHTML='<div class="cap"><span></span><span></span></div><canvas></canvas>'; box.appendChild(d);
+      d.querySelector('canvas').addEventListener('click',ev=>tapPage(ev,d)); }
+    d.dataset.p=p; d.querySelector('.cap span').textContent=`${t('page')} ${p+1} / ${pages}`;
+    d.querySelector('.cap span:last-child').textContent=`${Math.min(9,n-p*9)<0?0:Math.min(9,n-p*9)} / 9`;
+    const tmp=document.createElement('canvas'); await drawPage(tmp, tags.slice(p*9,p*9+9), 110); if(my!==renderN) return;
+    const cv=d.querySelector('canvas'); cv.width=tmp.width; cv.height=tmp.height; cv.getContext('2d').drawImage(tmp,0,0);
+  }
+}
+function tapPage(ev,d){ const cv=ev.currentTarget, r=cv.getBoundingClientRect(), P=PAPER[paper], L=layout(P);
+  const xi=(ev.clientX-r.left)/r.width*P.w, yi=(ev.clientY-r.top)/r.height*P.h, col=Math.floor((xi-L.m)/L.cw), row=Math.floor((yi-L.m)/L.th);
+  if(col<0||col>2||row<0||row>2) return; const tg=tags[(+d.dataset.p)*9+row*3+col]; if(tg) startEdit(tg.id); }
+
+function clearForm(){ editId=null; draftImg=''; $('fBrand').value=''; $('fName').value=''; $('fPrice').value=''; $('fName').dataset.code=''; paint(); drawOne(); }
+function startEdit(id){ const tg=tags.find(v=>v.id===id); if(!tg) return; editId=id; draftImg=tg.img||''; $('fBrand').value=tg.brand||''; $('fName').value=tg.name||''; $('fPrice').value=tg.price||''; $('fName').dataset.code=tg.code||'';
+  paint(); drawOne(); $('formCard').scrollIntoView({behavior:'smooth',block:'start'}); }
+function addOrSave(){
+  const name=$('fName').value.trim(), price=$('fPrice').value.trim();
+  if(!name||!price){ toast(t('need'),'err'); (name?$('fPrice'):$('fName')).focus(); return; }
+  const v={brand:$('fBrand').value.trim().toUpperCase(), name:name.toUpperCase(), price, code:$('fName').dataset.code||'', img:draftImg, ts:Date.now()};
+  if(editId){ const tg=tags.find(x=>x.id===editId); if(tg) Object.assign(tg,v); toast(t('saved'),'ok'); }
+  else { tags.push(Object.assign({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6)},v)); toast(t('added',{n:tags.length}),'ok'); }
+  clearForm(); changed(); $('q').value=''; $('res').innerHTML='';
+}
+function changed(){ render(); saveLocal(); pushRemote(); }
+
+/* ───────── 사진 ───────── */
+function shrink(file, max, q){ return new Promise((res,rej)=>{ const url=URL.createObjectURL(file), i=new Image();
+  i.onload=()=>{ const k=Math.min(1,max/Math.max(i.width,i.height)), cv=document.createElement('canvas'); cv.width=Math.round(i.width*k); cv.height=Math.round(i.height*k);
+    const c=cv.getContext('2d'); c.fillStyle='#fff'; c.fillRect(0,0,cv.width,cv.height); c.drawImage(i,0,0,cv.width,cv.height); URL.revokeObjectURL(url); res(cv.toDataURL('image/jpeg',q)); };
+  i.onerror=()=>{ URL.revokeObjectURL(url); rej(new Error('img')); }; i.src=url; }); }
+async function gotPhoto(ev){ const f=ev.target.files&&ev.target.files[0]; ev.target.value=''; if(!f) return;
+  try{ draftImg=await shrink(f,520,0.82); drawOne(); }catch(e){ toast(t('photoFail'),'err'); } }
+
+/* ───────── POS 자료 ───────── */
+/* 🔒 원가(COST)·재고는 이 화면에 필요 없다 — 받자마자 버리고, 기기에도 저장하지 않는다 */
+const slim=r=>({NAME:r.NAME,PRICE:r.PRICE,CODE:r.CODE,FULL_BARCODE:r.FULL_BARCODE,ITEM_NUMBER:r.ITEM_NUMBER,VENDOR_CODE:r.VENDOR_CODE});
+const digits=s=>String(s||'').replace(/[^0-9]/g,'');
+async function loadPos(){
+  pos=[]; posDate=''; if(!branch){ statPos(t('pickBranch')); return; }
+  const cached=await idb.get('pos_'+branch); if(cached&&cached.rows){ pos=cached.rows; posDate=cached.date||''; statPos(t('posOld',{n:pos.length,d:posDate})); } else statPos(t('posLoading'));
+  try{ const r=await fetch(`${DB}/products/${branch}.json`); if(!r.ok) throw new Error(r.status); const o=await r.json();
+    if(o&&Array.isArray(o.rows)&&o.rows.length){ o.rows=o.rows.map(slim); pos=o.rows; posDate=o.date||''; statPos(t('posOk',{n:pos.length,d:posDate})); idb.set('pos_'+branch,{rows:o.rows,date:o.date}); }
+    else if(!pos.length) statPos(t('posFail'));
+  }catch(e){ if(!pos.length) statPos(t('posFail')); }
+}
+/* POS 이름 맨 앞이 브랜드(벤더 줄임말)면 떼어서 브랜드 칸으로 보낸다 */
+/* POS 이름은 대개 "HIKARI ORGANIC SAIKYO SWEET MISO 400G" 처럼 브랜드가 맨 앞 한 단어다 (VENDOR 는 브랜드가 아니라 납품 업체).
+   그래서 첫 단어를 브랜드 칸으로 보내고, 틀리면 ▲▼ 로 한 번에 고친다. */
+function splitBrand(r){ const w=String(r.NAME||'').replace(/\s+/g,' ').trim().split(' ');
+  return w.length>=3 ? {brand:w[0], name:w.slice(1).join(' ')} : {brand:'', name:w.join(' ')}; }
+function moveWord(toBrand){ const b=$('fBrand').value.trim().split(/\s+/).filter(Boolean), n=$('fName').value.trim().split(/\s+/).filter(Boolean);
+  if(toBrand){ if(n.length<2) return; b.push(n.shift()); } else { if(!b.length) return; n.unshift(b.pop()); }
+  $('fBrand').value=b.join(' '); $('fName').value=n.join(' '); drawOne(); }
+function pick(r){ const s=splitBrand(r); if(!editId){ draftImg=''; }
+  $('fBrand').value=s.brand; $('fName').value=s.name; $('fPrice').value=(r.PRICE!==undefined&&r.PRICE!==null&&r.PRICE!=='')?String(r.PRICE).replace(/[^0-9.]/g,''):'';
+  $('fName').dataset.code=r.FULL_BARCODE||r.CODE||''; $('res').innerHTML=''; $('q').value=''; drawOne();
+  if(!$('fPrice').value) $('fPrice').focus(); toast('✓ '+(r.NAME||''),'ok',1500); }
+function search(){ const q=$('q').value.trim().toLowerCase(), box=$('res'); if(q.length<2){ box.innerHTML=''; return; }
+  const isNum=/^\d{4,}$/.test(q), tok=q.split(/\s+/); let m=[];
+  for(const r of pos){ const nm=String(r.NAME||'').toLowerCase();
+    const ok = isNum ? (String(r.CODE||'').includes(q)||String(r.FULL_BARCODE||'').includes(q)||String(r.ITEM_NUMBER||'').includes(q)||String(r.VENDOR_CODE||'').toLowerCase().includes(q)) : tok.every(x=>nm.includes(x));
+    if(ok){ m.push(r); if(m.length>=40) break; } }
+  box._m=m; box.innerHTML = m.length ? m.map((r,i)=>`<div class="it" data-i="${i}"><b>${esc(r.NAME||'')}<small>${esc(r.FULL_BARCODE||r.CODE||'')}</small></b><span>${r.PRICE!==undefined&&r.PRICE!==''?'$'+esc(String(r.PRICE)):''}</span></div>`).join('') : `<div class="none">${t('none')}</div>`; }
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function byCode(v){ const s=digits(v); if(!s) return null;
+  return pos.find(r=>{ const c=digits(r.CODE), f=digits(r.FULL_BARCODE); return c===s||f===s||String(r.ITEM_NUMBER||'')===String(v); })
+      || pos.find(r=>{ const c=digits(r.CODE), f=digits(r.FULL_BARCODE); return (c&&c.length>5&&(s.endsWith(c)||c.endsWith(s)))||(f&&f.length>5&&(s.endsWith(f)||f.endsWith(s)))||(s.length>6&&((c&&c.endsWith(s.slice(0,-1)))||(f&&f.endsWith(s.slice(0,-1))))); })
+      || null; }
+function fillFrom(code){ try{ navigator.vibrate&&navigator.vibrate(80); }catch(e){}
+  const r=byCode(code); if(r){ pick(r); } else { if(!editId) clearForm(); $('fName').dataset.code=digits(code); toast(t('notPos',{s:code}),'err',3200); $('fBrand').focus(); } }
+
+/* ───────── 바코드 스캔 (크레딧 앱에서 아이폰까지 확인된 방식 그대로) ───────── */
+let scanStream=null, scanStop=false, zxingReady=null, scanTimer=null;
+function loadZXing(){ if(window.ZXing) return Promise.resolve(true); if(zxingReady) return zxingReady;
+  zxingReady=new Promise(res=>{ const s=document.createElement('script'); s.src='https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js'; s.onload=()=>res(true); s.onerror=()=>res(false); document.head.appendChild(s); }); return zxingReady; }
+if(!('BarcodeDetector' in window)) loadZXing();
+async function startScan(){
+  const vid=$('scanVideo'); $('scanBox').style.display='flex'; scanStop=false; $('scanHint').textContent=t('scanHint'); $('scanType').value='';
+  try{ scanStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}}); vid.srcObject=scanStream; await vid.play(); }
+  catch(e){ try{ scanStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}}); vid.srcObject=scanStream; await vid.play(); }catch(e2){ scanNoCam(); return; } }
+  const got=v=>{ stopScan(); fillFrom(v); };
+  if('BarcodeDetector' in window){ const det=new window.BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e','code_128','code_39']});
+    const tick=async()=>{ if(scanStop) return; try{ const g=await det.detect(vid); if(g&&g.length){ got(g[0].rawValue); return; } }catch(e){} requestAnimationFrame(tick); }; tick(); }
+  else { await loadZXing(); if(scanStop) return; if(!window.ZXing){ scanNoCam(); return; }
+    const Z=window.ZXing, hints=new Map(); hints.set(Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.EAN_13,Z.BarcodeFormat.EAN_8,Z.BarcodeFormat.UPC_A,Z.BarcodeFormat.UPC_E,Z.BarcodeFormat.CODE_128,Z.BarcodeFormat.CODE_39]); hints.set(Z.DecodeHintType.TRY_HARDER,true);
+    const mfr=new Z.MultiFormatReader(); mfr.setHints(hints); const cv=document.createElement('canvas'); let cx; try{ cx=cv.getContext('2d',{willReadFrequently:true}); }catch(e){ cx=cv.getContext('2d'); }
+    const tick=()=>{ if(scanStop) return; const vw=vid.videoWidth, vh=vid.videoHeight;
+      if(vw&&vh){ const sh=Math.round(vh*0.6), sy=Math.round((vh-sh)/2), k=Math.min(1,1000/vw); cv.width=Math.round(vw*k); cv.height=Math.round(sh*k);
+        try{ cx.drawImage(vid,0,sy,vw,sh,0,0,cv.width,cv.height); const r=mfr.decodeWithState(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(cv)))); if(r&&r.getText()){ got(r.getText()); return; } }catch(e){} }
+      scanTimer=setTimeout(tick,120); }; tick(); }
+}
+function scanNoCam(){ try{ if(scanStream) scanStream.getTracks().forEach(x=>x.stop()); }catch(e){} scanStream=null; $('scanHint').textContent=t('scanFail'); $('scanType').focus(); }
+function stopScan(){ scanStop=true; clearTimeout(scanTimer); try{ if(scanStream) scanStream.getTracks().forEach(x=>x.stop()); }catch(e){} scanStream=null; $('scanVideo').srcObject=null; $('scanBox').style.display='none'; }
+
+/* ───────── 저장 · 같은 지점 기기끼리 함께 보기 ─────────
+   폰으로 매대를 돌며 만들고 사무실 PC 에서 바로 인쇄할 수 있게, 지점별 한 묶음을 같이 본다. 안 되면 이 기기에만 저장된다. */
+const sKey=()=>'tags_'+(branch||'_');
+const remote=()=>`${DB}/price-tag-sessions/SHELF_${branch}`;
+let lastTs=0, pushT=null, pollT=null;
+function saveLocal(){ idb.set(sKey(),{ts:lastTs,tags:tags.map(({_im,...r})=>r)}); }
+async function loadLocal(){ const o=await idb.get(sKey()); tags=(o&&o.tags)||[]; lastTs=(o&&o.ts)||0; }
+function pushRemote(){ if(!branch) return; lastTs=Date.now(); saveLocal(); clearTimeout(pushT);
+  pushT=setTimeout(async()=>{ try{ const r=await fetch(remote()+'.json',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({ts:lastTs,tags:tags.map(({_im,...r})=>r)})}); syncState=r.ok?'on':'off'; }catch(e){ syncState='off'; } render(); },900); }
+async function pullRemote(first){ if(!branch||pushT&&!first&&Date.now()-lastTs<3000) return;
+  try{ const r=await fetch(remote()+'/ts.json'); if(!r.ok) throw 0; const ts=await r.json(); const was=syncState; syncState='on';
+    if(ts&&ts>lastTs&&!editId||ts&&ts>lastTs&&first){ const f=await fetch(remote()+'.json'); if(f.ok){ const o=await f.json(); if(o&&o.ts>lastTs){ tags=Array.isArray(o.tags)?o.tags:[]; lastTs=o.ts; saveLocal(); render(); return; } } }
+    else if(first&&tags.length&&(!ts||ts<lastTs)) pushRemote();
+    if(was!==syncState) render();
+  }catch(e){ if(syncState!=='off'){ syncState='off'; render(); } } }
+async function setBranch(b){ branch=b; try{ if(b) localStorage.setItem('km_branch',b); }catch(e){} syncState=''; editId=null; await loadLocal(); clearForm(); render(); loadPos(); pullRemote(true);
+  clearInterval(pollT); pollT=setInterval(()=>{ if(!document.hidden) pullRemote(false); },7000); }
+
+/* ───────── PDF ───────── */
+async function makePdf(){
+  if(!tags.length){ toast(t('empty'),'err'); return; }
+  $('busy').textContent=t('making'); $('busy').style.display='flex'; await new Promise(r=>setTimeout(r,30));
+  try{ const P=PAPER[paper], {jsPDF}=window.jspdf, pdf=new jsPDF({unit:'in',format:P.fmt,orientation:'landscape',compress:true}), cv=document.createElement('canvas'), pages=Math.ceil(tags.length/9);
+    for(let p=0;p<pages;p++){ await drawPage(cv,tags.slice(p*9,p*9+9),230); if(p) pdf.addPage(P.fmt,'landscape'); pdf.addImage(cv.toDataURL('image/jpeg',0.93),'JPEG',0,0,P.w,P.h,undefined,'FAST'); }
+    const d=new Date(), name=`ShelfTags_${branch||'KM'}_${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}_${String(d.getHours()).padStart(2,'0')}${String(d.getMinutes()).padStart(2,'0')}.pdf`;
+    const mobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Mac/.test(navigator.platform));
+    let done=false;
+    if(mobile&&navigator.canShare){ try{ const f=new File([pdf.output('blob')],name,{type:'application/pdf'}); if(navigator.canShare({files:[f]})){ $('busy').style.display='none'; await navigator.share({files:[f],title:name}); done=true; } }catch(e){ if(e&&e.name==='AbortError') done=true; } }
+    if(!done) pdf.save(name);
+  }catch(e){ console.error(e); toast('PDF error: '+e.message,'err',4000); }
+  $('busy').style.display='none';
+}
+
+/* ───────── 연결 ───────── */
+document.querySelectorAll('.lang button').forEach(b=>b.onclick=()=>{ LANG=b.dataset.l; try{ localStorage.setItem('kimchi_lang',LANG); }catch(e){} paint(); loadPosStat(); render(); });
+function loadPosStat(){ if(pos.length) statPos(t('posOk',{n:pos.length,d:posDate})); else if(!branch) statPos(t('pickBranch')); }
+$('branch').onchange=e=>setBranch(e.target.value);
+$('paper').onchange=e=>{ paper=e.target.value; try{ localStorage.setItem('km_shelftag_paper',paper); }catch(x){} drawOne(); render(); };
+$('bScan').onclick=startScan; $('scanClose').onclick=stopScan;
+$('scanTypeGo').onclick=()=>{ const v=$('scanType').value.trim(); if(v){ stopScan(); fillFrom(v); } };
+$('scanType').onkeydown=e=>{ if(e.key==='Enter') $('scanTypeGo').click(); };
+let qT; $('q').oninput=()=>{ clearTimeout(qT); qT=setTimeout(search,160); };
+$('q').onkeydown=e=>{ if(e.key==='Enter'){ const v=$('q').value.trim(); if(/^\d{6,}$/.test(v)){ const r=byCode(v); if(r) pick(r); } } };
+$('res').onclick=e=>{ const it=e.target.closest('.it'); if(it) pick($('res')._m[+it.dataset.i]); };
+['fBrand','fName','fPrice'].forEach(id=>$(id).oninput=drawOne);
+$('fPrice').onkeydown=e=>{ if(e.key==='Enter') addOrSave(); };
+$('bCam').onclick=()=>$('inCam').click(); $('bFile').onclick=()=>$('inFile').click(); $('inCam').onchange=gotPhoto; $('inFile').onchange=gotPhoto;
+$('bToBrand').onclick=()=>moveWord(true); $('bToName').onclick=()=>moveWord(false);
+$('bNoPhoto').onclick=()=>{ draftImg=''; drawOne(); };
+$('bAdd').onclick=addOrSave; $('bCancel').onclick=clearForm;
+$('bDel').onclick=()=>{ if(!editId||!confirm(t('delQ'))) return; tags=tags.filter(v=>v.id!==editId); clearForm(); changed(); };
+$('bClear').onclick=()=>{ if(!tags.length||!confirm(t('clearQ',{n:tags.length}))) return; tags=[]; clearForm(); changed(); };
+$('bPdf').onclick=makePdf;
+paint(); drawOne(); setBranch(branch);
+</script>
+</body>
+</html>

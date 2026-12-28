@@ -18,6 +18,7 @@
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 -apple-system,BlinkMacSystemFont,'Segoe UI','Malgun Gothic','Noto Sans KR',sans-serif}
 header{position:sticky;top:0;z-index:20;background:var(--g);color:#fff;display:flex;gap:8px;align-items:center;padding:8px 10px;flex-wrap:wrap}
+#bHome{display:flex;align-items:center;gap:5px;background:#fff;color:var(--g);font-weight:800;font-size:14px;text-decoration:none;padding:7px 11px;border-radius:8px;white-space:nowrap}
 header h1{font-size:17px;margin:0 auto 0 0;font-weight:800;white-space:nowrap}
 header select{font:inherit;font-weight:700;padding:6px 8px;border-radius:8px;border:0;max-width:46vw}
 .lang{display:flex;background:rgba(0,0,0,.22);border-radius:8px;overflow:hidden}
@@ -69,6 +70,8 @@ label{display:block;font-size:12px;font-weight:700;color:var(--mu);margin:9px 0 
 </head>
 <body>
 <header>
+  <!-- 🏠 2026-12-28 "홈으로 가는 버튼 만들어줘" — 매니저 앱 홈으로 -->
+  <a id="bHome" href="https://specialmasterdj-sketch.github.io/kfood-guide/apps.html">🏠 <span data-t="home"></span></a>
   <h1>🏷️ <span data-t="title"></span></h1>
   <select id="branch"></select>
   <div class="lang"><button data-l="en">EN</button><button data-l="es">ES</button><button data-l="ko">KO</button></div>
@@ -132,6 +135,7 @@ label{display:block;font-size:12px;font-weight:700;color:var(--mu);margin:9px 0 
 /* ───────── 말 (영어 · 스페인어 · 한글 순, 기본은 영어) ───────── */
 const T = {
   title:{en:'Shelf Tags',es:'Etiquetas de Estante',ko:'매대 가격표'},
+  home:{en:'Home',es:'Inicio',ko:'홈'},
   h_add:{en:'1 · Find the product',es:'1 · Busca el producto',ko:'1 · 제품 찾기'},
   scan:{en:'Scan barcode',es:'Escanear código',ko:'바코드 스캔'},
   q_ph:{en:'…or type a name / barcode',es:'…o escribe nombre / código',ko:'…또는 이름 / 바코드 입력'},

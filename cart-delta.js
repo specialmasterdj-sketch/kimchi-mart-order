@@ -63,6 +63,67 @@
     return { path: 'orders/' + branch + '/_shared_history/' + vendor + '/' + ts,
              value: { ts: ts, by: by || 'unknown', why: '자동백업(바뀜)', types: Object.keys(cart).length, units: units, cart: cart } };
   }
+  /* 📮 아직 서버에 닿지 않은 변경 — 잃어버리지 않게 적어 둔다 (2026-12-30)
+   *
+   * 헐리우드: "1시간 동안 오더한 게 없어져 버렸네. 저장이 안 되고." (같은 일이 여러 번)
+   *
+   * 왜 그랬나
+   *   로그인 세션이 끊기면(주황 띠 "로그인 세션이 만료되었습니다") 화면은 그대로 쓸 수 있지만 저장은 서버에서
+   *   거절된다. 그런데 앱은 보내자마자 "보냈다"고 치고 넘어가서, 거절된 변경을 다시 보내지 않았다.
+   *   그 상태로 계속 담다가 다시 로그인하거나 연결이 돌아오면, 서버에 있던 옛 장바구니가 화면을 통째로
+   *   바꿔 버려 그동안 담은 것이 사라졌다.
+   *
+   * 어떻게 고쳤나
+   *   보낸 변경을 이 기기에 적어 두고(journal), 서버가 "받았다"고 답할 때만 지운다.
+   *   · 저장할 때마다 아직 답을 못 받은 변경을 같이 다시 보낸다 (앱이 15초마다 저장하므로 저절로 재시도).
+   *   · 서버 장바구니를 받으면 그 위에 아직 안 닿은 변경을 다시 얹는다 — 화면에서 사라지지 않는다.
+   *   · 화면을 닫았다 열어도 남는다. 하루가 지난 것은 버린다 (며칠 묵은 기기가 옛 주문을 되살리지 않게).
+   *   열쇠는 "벤더/품번"(서버 경로 그대로), 값은 수량 또는 null(빼기).
+   */
+  var UNSENT_TTL = 24 * 60 * 60 * 1000;
+  function unsentStore(storage, branch){
+    var KEY = 'km_cart_unsent_' + branch;
+    function load(now){
+      var o = {}; try { o = JSON.parse(storage.getItem(KEY) || '{}') || {}; } catch(e){ o = {}; }
+      now = now || Date.now(); var ch = false;
+      for (var k in o){ if (!o[k] || typeof o[k] !== 'object' || now - (+o[k].t || 0) > UNSENT_TTL){ delete o[k]; ch = true; } }
+      if (ch) save(o);
+      return o;
+    }
+    function save(o){ try { if (Object.keys(o).length) storage.setItem(KEY, JSON.stringify(o)); else storage.removeItem(KEY); } catch(e){} }
+    return {
+      /** 방금 보낸 변경을 적는다 */
+      add: function(patch, now){ var o = load(now), t = now || Date.now(); for (var k in patch) o[k] = { q: patch[k], t: t }; save(o); },
+      /** 서버가 받았다고 답한 변경을 지운다 (그 사이 같은 품목을 또 바꿨으면 남긴다) */
+      ack: function(patch){ var o = load(); for (var k in patch){ if (o[k] && o[k].q === patch[k]) delete o[k]; } save(o); },
+      /** 이번에 보낼 묶음에, 아직 답 못 받은 변경을 같이 싣는다. cur = 지금 화면 장바구니 {벤더:{품번:수량}} (인코딩된 열쇠) */
+      resend: function(patch, cur, now){
+        var o = load(now), ch = false;
+        for (var k in o){
+          if (k in patch) continue;
+          var i = k.indexOf('/'), v = k.slice(0, i), id = k.slice(i + 1), have = +((cur[v] || {})[id]) || 0, q = o[k].q;
+          if ((q === null && have === 0) || (q !== null && have === +q)) patch[k] = q;   // 화면이 아직 그 상태면 다시 보낸다
+          else { delete o[k]; ch = true; }                                                // 그 뒤로 또 바뀌었으면 새 변경이 대신한다
+        }
+        if (ch) save(o);
+        return patch;
+      },
+      /** 서버에서 받은 장바구니(next, 인코딩된 열쇠) 위에 아직 안 닿은 변경을 얹는다. 얹은 개수를 돌려준다 */
+      overlay: function(next, now){
+        var o = load(now), n = 0, ch = false;
+        for (var k in o){
+          var i = k.indexOf('/'), v = k.slice(0, i), id = k.slice(i + 1), have = +((next[v] || {})[id]) || 0, q = o[k].q;
+          if (q === null){ if (have > 0){ delete next[v][id]; n++; } else { delete o[k]; ch = true; } }   // 서버에서도 이미 빠졌으면 끝
+          else if (have !== +q){ (next[v] = next[v] || {})[id] = +q; n++; }
+          else { delete o[k]; ch = true; }                                                                // 서버에 이미 닿았으면 끝
+        }
+        if (ch) save(o);
+        return n;
+      },
+      size: function(){ return Object.keys(load()).length; }
+    };
+  }
+  if (typeof window !== 'undefined') window.kmCartUnsent = function(branch){ return unsentStore(window.localStorage, branch); };
   if (typeof window !== 'undefined'){ window.kmCartLost = lost; window.kmCartBackupPlan = backupPlan; window.kmCartDelta = delta; window.kmCartDelta2 = delta2; window.kmCartCopy = copy; window.kmCartCopy2 = copy2; window.kmCartTracker = tracker; }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { delta: delta, delta2: delta2, copy: copy, copy2: copy2, tracker: tracker, lost: lost, backupPlan: backupPlan };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { delta: delta, delta2: delta2, copy: copy, copy2: copy2, tracker: tracker, lost: lost, backupPlan: backupPlan, unsentStore: unsentStore };
 })();

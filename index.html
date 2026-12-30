@@ -17,7 +17,7 @@
 <script>window.KM_PC_ONLY = 1;</script><script src="must-link.js?v=20261221a"></script><script src="recommend.js?v=20261225a"></script>
 <!-- 🏬 헐리우드 경유 품목 (2026-09-19) — 지정된 품목은 지점이 벤더에 직접 못 담고 헐리우드에 요청 -->
 <script src="home-branch.js?v=20261219c"></script>
-<script src="cart-delta.js?v=20261217a"></script>
+<script src="cart-delta.js?v=20261230a"></script>
 <script src="hub.js?v=20261207b"></script>
 <script src="recv.js?v=8"></script>
 <script src="order-log.js?v=4"></script>
@@ -687,6 +687,16 @@ function restoreLastTrash(){
   render();
   showToast('✓ ' + latest.vendor + ' 주문 복원됨');
 }
+
+// ⏳ 2026-12-30 "이 로그인도 자주 뜨고??" — 매니저 앱은 3일 동안 아무것도 안 하면 자동 로그아웃한다(km_lastActivity).
+//   그런데 이 주문 화면에서 누르고 입력하는 것은 '사용'으로 세지 않아서, 주문만 계속 하는 컴퓨터는 쓰고 있는데도
+//   3일째에 세션이 끊겼다. 여기서도 같은 열쇠에 마지막 사용 시각을 적는다 (15초에 한 번).
+(function(){
+  let last = 0;
+  const touch = () => { const now = Date.now(); if (now - last < 15000) return; last = now; try { localStorage.setItem('km_lastActivity', String(now)); } catch(e){} };
+  ['pointerdown','keydown','touchstart'].forEach(ev => document.addEventListener(ev, touch, { passive: true, capture: true }));
+  touch();
+})();
 
 // Auto-save safety nets: save on tab hide / close
 (function installAutoSaveHooks(){
@@ -2467,6 +2477,7 @@ window.KM = {
   render: () => render(),
   refreshBrowseQtys: () => refreshBrowseQtys(),
   setBranch: (id) => setBranch(id),
+  saveState: () => saveState(),   // 2026-12-30 바깥(동기화 쪽)에서 저장을 부를 수 있게 — 전에는 없어서 불러도 아무 일도 안 일어났다
   VENDORS: VENDORS
 };
 
@@ -2716,8 +2727,12 @@ window.cloudPushOrders = function(branchId, userKey, orders, forceAll){
   }
   const fail = e => {
     console.warn('cloud push failed', e);
-    if (typeof showToast === 'function') showToast('⚠️ 클라우드 저장 실패 — 로그인/승인 확인 (주문은 이 기기에 저장됨)');
+    // 15초마다 다시 보내므로 알림은 1분에 한 번만
+    if (typeof showToast === 'function' && Date.now() - (window._kmPushFailAt || 0) > 60000){ window._kmPushFailAt = Date.now();
+      showToast('⚠️ 클라우드 저장 실패 — 로그인/승인 확인 (주문은 이 기기에 적어 두었고, 연결되면 다시 보냅니다)'); }
   };
+  // 📮 2026-12-30 "1시간 동안 오더한 게 없어져 버렸네" — 서버가 받았다고 답할 때까지 변경을 적어 둔다 (cart-delta.js)
+  const unsent = window.kmCartUnsent(branchId);
 
   // 🧩 2026-12-17 마이애미 "오더한 것이 저장이 안 되고 지난번 것으로 바뀌어 나온다"
   //   예전엔 수량 하나만 바꿔도 이 기기의 장바구니 **전체**를 덮어썼다(set). 옛 내용을 든 기기(며칠 만에
@@ -2732,7 +2747,9 @@ window.cloudPushOrders = function(branchId, userKey, orders, forceAll){
   }
   const patch = window.kmCartDelta2(base, clean);
   syncBase = window.kmCartCopy2(clean);
+  unsent.resend(patch, clean);          // 아직 답을 못 받은 변경을 같이 다시 보낸다
   if (!Object.keys(patch).length) return;
+  unsent.add(patch);                    // 받았다는 답이 올 때까지 적어 둔다
 
   // 통째로 사라지는 벤더가 있으면 먼저 지난 기록에 남긴다 — 되살릴 수 있게.
   // (비우기 단추로 지운 경우엔 기록이 두 번 남는데, 잃는 것보다 낫다.)
@@ -2743,7 +2760,7 @@ window.cloudPushOrders = function(branchId, userKey, orders, forceAll){
       console.warn('[cart] ' + v + ' 칸이 통째로 사라집니다 — 지난 기록에 백업했습니다');
     }
   }
-  update(ref(db, branchPath(branchId, userKey)), patch).catch(fail);
+  update(ref(db, branchPath(branchId, userKey)), patch).then(() => unsent.ack(patch)).catch(fail);
 };
 
 function subscribeBranch(branchId, userKey){
@@ -2769,7 +2786,14 @@ function subscribeBranch(branchId, userKey){
       gotSnapshot = true;
       syncBase = encOrders(next);   // 🧩 방금 받은 클라우드 내용이 새 기준
       lastRemoteCart = {};
-      for (const v in next){ if (Object.keys(next[v]||{}).length) lastRemoteCart[v] = next[v]; }
+      for (const v in next){ if (Object.keys(next[v]||{}).length) lastRemoteCart[v] = Object.assign({}, next[v]); }
+      // 📮 2026-12-30 아직 서버에 닿지 않은 이 기기의 변경을 받은 장바구니 위에 다시 얹는다.
+      //   (세션이 끊긴 동안 담은 것이, 다시 연결될 때 서버의 옛 장바구니에 덮여 사라지던 문제)
+      //   syncBase 는 서버 내용 그대로 두었으므로, 아래에서 다시 보낼 때 얹은 것만 올라간다.
+      let _reput = 0;
+      try { const _enc = encOrders(next); _reput = window.kmCartUnsent(branchId).overlay(_enc);
+        if (_reput){ for (const v in next) next[v] = {}; for (const v in _enc) next[v] = Object.fromEntries(Object.entries(_enc[v]).map(([id, q]) => [fbDecKey(id), q])); } } catch(_){}
+      if (_reput && window.KM) setTimeout(() => { try { window.KM.saveState(); } catch(_){} }, 0);
       if (!window.KM) return;
       // Skip re-render if remote matches local (echo from our own write).
       const prev = JSON.stringify(window.KM.state.orders || {});

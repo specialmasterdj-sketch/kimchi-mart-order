@@ -1,4 +1,4 @@
-const CACHE_NAME = 'km-order-v290';   // 🔢 품번↔바코드: 12/30 풀무원·JFC 인보이스 (16건)
+const CACHE_NAME = 'km-order-v291';   // 📮 장바구니: 서버에 안 닿은 변경을 적어 두고 다시 보냄 — 세션이 끊겨도 주문이 안 사라짐 (2026-12-30)
 // 이미지 전용 캐시. v2 = 이전 버전(v1)이 외부 Wismettac 이미지를 no-cors 로
 // 가로채 캐시했던 깨진 opaque/error 응답을 전부 폐기하기 위해 이름을 올림.
 const IMG_CACHE = 'km-order-img-v2';

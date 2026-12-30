@@ -6,7 +6,7 @@
 <title>김치마트 주문 - CJ</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="home-branch.js?v=20261215c"></script>
-<script src="cart-delta.js?v=20261217a"></script>
+<script src="cart-delta.js?v=20261230b"></script>
 <script src="vela_stock.js"></script>
 <style>
   :root{
@@ -866,8 +866,12 @@ window.cloudPushCart = function(cart){
   for (const k in cart){ if (cart[k] > 0) clean[k] = cart[k]; }
   // 🧩 2026-12-17 바꾼 품목만 올린다 (cart-delta.js)
   const patch = _cartTrk.patch(clean);
+  // 📮 2026-12-30 서버가 받았다고 답할 때까지 적어 두고 다시 보낸다 — 세션이 끊겨도 주문이 안 사라지게 (cart-delta.js)
+  const _us = window.kmCartUnsentFlat(path(b));
+  _us.resend(patch, clean);
   if (!Object.keys(patch).length) return;
-  update(ref(db, path(b)), patch).catch(e => console.warn('cart push failed', e));
+  _us.add(patch);
+  update(ref(db, path(b)), patch).then(() => _us.ack(patch)).catch(e => console.warn('cart push failed', e));
 };
 
 let firstSync = true;
@@ -877,8 +881,12 @@ function subscribe(){
   const b = getBranch(); if (!b) return;
   console.info('[Firebase] CJ subscribing to carts/cj/' + b);
   unsub = onValue(ref(db, path(b)), (snap) => {
-    const remote = snap.val() || {};
-    _cartTrk.reset(remote);
+    const _srv = snap.val() || {};
+    _cartTrk.reset(_srv);
+    // 📮 서버 장바구니 위에, 아직 서버에 안 닿은 이 기기의 변경을 다시 얹는다 (2026-12-30)
+    const remote = Object.assign({}, _srv);
+    let _reput = 0; try { const _u = window.kmCartUnsentFlat(path(b)); _u.overlay(remote); _reput = _u.size(); } catch(_){}
+    if (_reput && window.kmCartRepushOk(path(b))) setTimeout(() => { try { window.cloudPushCart((window.KM_W && window.KM_W.CART) || remote); } catch(_){} }, 0);
     if (firstSync){
       firstSync = false;
       // Protect against data loss on first sync: merge remote + local

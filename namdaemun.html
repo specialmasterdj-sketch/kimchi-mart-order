@@ -461,7 +461,7 @@
 <script src="product-images.js?v=20261215c"></script>
 <!-- 🏬 헐리우드 경유 품목 (2026-09-19) -->
 <script src="home-branch.js?v=20261219c"></script>
-<script src="cart-delta.js?v=20261217a"></script>
+<script src="cart-delta.js?v=20261230b"></script>
 <script src="hub.js?v=20261207b"></script>
 <script>
 /* URL ?branch=<ID> override — set by vendor-order-center.html so this app
@@ -2042,8 +2042,12 @@ async function ndmSeedGold2026_11_18(fb){
     clearTimeout(pushTimer);
     pushTimer = setTimeout(function(){                // 연타(+ 버튼)는 모아서 한 번만
       var patch = cartTrk.patch(clean);
+      // 📮 2026-12-30 서버가 받았다고 답할 때까지 적어 두고 다시 보낸다 — 세션이 끊겨도 주문이 안 사라지게 (cart-delta.js)
+      var us = window.kmCartUnsentFlat(cartPath(b));
+      us.resend(patch, clean);
       if (!Object.keys(patch).length) return;
-      update(ref(db, cartPath(b)), patch).catch(function(e){ console.warn('[ndm-cart] push', e && e.message); });
+      us.add(patch);
+      update(ref(db, cartPath(b)), patch).then(function(){ us.ack(patch); }).catch(function(e){ console.warn('[ndm-cart] push', e && e.message); });
       set(ref(db, metaPath(b) + '/at'), now).catch(function(){});
     }, 400);
   };
@@ -2057,6 +2061,7 @@ async function ndmSeedGold2026_11_18(fb){
     // ⚠️ 한 번의 쓰기로 비워야 한다. '수량 지우기' 와 '비운 시각 남기기' 를 따로 하면
     //    그 사이에 다른 기기가 '클라우드가 비었네' 하고 옛 카트를 도로 올린다.
     cartTrk.reset({});
+    try { window.kmCartUnsentFlat(cartPath(b)).clear(); } catch(e){}   // 비웠으면 다시 보낼 것도 없다
     set(ref(db, cartRoot(b)), { _meta: { clearedAt: now, at: now } })
       .catch(function(e){ console.warn('[ndm-cart] clear', e && e.message); });
   };
@@ -2103,9 +2108,15 @@ async function ndmSeedGold2026_11_18(fb){
     unsubCart = onValue(ref(db, cartRoot(b)), function(snap){
       var v = snap.val() || {};
       var cleared = (v._meta && +v._meta.clearedAt) || 0;
+      // 📮 다른 기기가 새로 비웠으면 이 기기의 '다시 보낼 것'도 버린다 — 비운 주문을 되살리지 않게 (2026-12-30)
+      if (cleared > lastCleared && cleared > myTs(b)){ try { window.kmCartUnsentFlat(cartPath(b)).clear(); } catch(e){} }
       if (cleared > lastCleared) lastCleared = cleared;
       cartTrk.reset(v._shared || {});
-      applyRemote(v._shared || {}, lastCleared);
+      // 📮 서버 장바구니 위에, 아직 서버에 안 닿은 이 기기의 변경을 다시 얹는다
+      var view = Object.assign({}, v._shared || {}), reput = 0;
+      try { var us2 = window.kmCartUnsentFlat(cartPath(b)); us2.overlay(view); reput = us2.size(); } catch(e){}
+      applyRemote(view, lastCleared);
+      if (reput && window.kmCartRepushOk(cartPath(b))) setTimeout(function(){ try { window.__ndmPushCart(state.qty); } catch(e){} }, 0);
     }, function(err){ console.warn('[ndm-cart] read', err && err.message); });
   }
   window.__ndmCartResub = subscribeCart;

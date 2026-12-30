@@ -113,9 +113,10 @@
         var o = load(now), n = 0, ch = false;
         for (var k in o){
           var i = k.indexOf('/'), v = k.slice(0, i), id = k.slice(i + 1), have = +((next[v] || {})[id]) || 0, q = o[k].q;
-          if (q === null){ if (have > 0){ delete next[v][id]; n++; } else { delete o[k]; ch = true; } }   // 서버에서도 이미 빠졌으면 끝
+          // ⚠️ 받은 장바구니가 이미 같아 보여도 장부에서 지우지 않는다 — 방금 보낸 것이 서버 답 전에 화면에 먼저
+          //    비치는 것일 수 있고(거절되면 되돌아간다), 지우는 것은 서버가 받았다고 답했을 때(ack)뿐이다. (2026-12-30)
+          if (q === null){ if (have > 0){ delete next[v][id]; n++; } }
           else if (have !== +q){ (next[v] = next[v] || {})[id] = +q; n++; }
-          else { delete o[k]; ch = true; }                                                                // 서버에 이미 닿았으면 끝
         }
         if (ch) save(o);
         return n;
@@ -123,7 +124,32 @@
       size: function(){ return Object.keys(load()).length; }
     };
   }
+  /* 받은 장바구니에 다시 얹은 뒤 곧바로 다시 보내는 것은 20초에 한 번만 — 서버가 계속 거절하면
+   *   (세션 끊김) 거절→되돌림→다시 보냄이 쉬지 않고 도는 것을 막는다. */
+  var _repushAt = {};
+  function repushOk(scope, now){ now = now || Date.now(); if (now - (_repushAt[scope] || 0) < 20000) return false; _repushAt[scope] = now; return true; }
+  /* 한 겹짜리 장바구니(한미·리브로스·Wismettac·CJ·남대문 화면)용 — 같은 장부를 쓰되 열쇠가 품번 하나다.
+   *   scope = 서버 경로(예: carts/wismettac/HOLLYWOOD/_shared) — 벤더·지점마다 장부가 따로다.
+   *   overlay(view) 는 view 를 그 자리에서 고친다. clear() 는 "비우기"를 눌렀을 때 장부도 비운다. (2026-12-30) */
+  function unsentFlat(storage, scope){
+    var s = unsentStore(storage, scope);
+    function pre(p){ var o = {}; for (var k in p) o['_/' + k] = p[k]; return o; }
+    return {
+      add: function(patch, now){ s.add(pre(patch), now); },
+      ack: function(patch){ s.ack(pre(patch)); },
+      resend: function(patch, cur, now){
+        var pp = s.resend(pre(patch), { _: cur || {} }, now);
+        for (var k in pp) patch[k.slice(2)] = pp[k];
+        return patch;
+      },
+      overlay: function(view, now){ return s.overlay({ _: view }, now); },
+      clear: function(){ try { storage.removeItem('km_cart_unsent_' + scope); } catch(e){} },
+      size: function(){ return s.size(); }
+    };
+  }
   if (typeof window !== 'undefined') window.kmCartUnsent = function(branch){ return unsentStore(window.localStorage, branch); };
+  if (typeof window !== 'undefined') window.kmCartUnsentFlat = function(scope){ return unsentFlat(window.localStorage, scope); };
+  if (typeof window !== 'undefined') window.kmCartRepushOk = repushOk;
   if (typeof window !== 'undefined'){ window.kmCartLost = lost; window.kmCartBackupPlan = backupPlan; window.kmCartDelta = delta; window.kmCartDelta2 = delta2; window.kmCartCopy = copy; window.kmCartCopy2 = copy2; window.kmCartTracker = tracker; }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { delta: delta, delta2: delta2, copy: copy, copy2: copy2, tracker: tracker, lost: lost, backupPlan: backupPlan, unsentStore: unsentStore };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { delta: delta, delta2: delta2, copy: copy, copy2: copy2, tracker: tracker, lost: lost, backupPlan: backupPlan, unsentStore: unsentStore, unsentFlat: unsentFlat, repushOk: repushOk };
 })();

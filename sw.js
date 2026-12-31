@@ -1,4 +1,4 @@
-const CACHE_NAME = 'km-order-v293';   // 🔢 품번↔바코드: 12/30 JB·Wismettac·JFC 인보이스 (8건)
+const CACHE_NAME = 'km-order-v294';   // 🔢 품번↔바코드: 12/31 JFC 펨브록 인보이스 (14건)
 // 이미지 전용 캐시. v2 = 이전 버전(v1)이 외부 Wismettac 이미지를 no-cors 로
 // 가로채 캐시했던 깨진 opaque/error 응답을 전부 폐기하기 위해 이름을 올림.
 const IMG_CACHE = 'km-order-img-v2';
